@@ -5,7 +5,7 @@ import { section, check, num, makeRGBA, synthItems } from './runner.js';
 import { cropWindow, renderTarget, suggestSize, coverage } from '../src/core/target.js';
 import { suggestCanvasColor } from '../src/core/background.js';
 import { projectJSON, parseProject } from '../src/core/project.js';
-import { pageWindows, coordinatesCSV, guideHTML, sheetRoom, PAPERS, OVERLAP } from '../src/core/guide.js';
+import { pageWindows, coordinatesCSV, byNumber, guideHTML, sheetRoom, PAPERS, OVERLAP } from '../src/core/guide.js';
 import { processPhoto } from '../src/photo.js';
 import { synthPhoto } from '../src/core/synth.js';
 import { encodeRLE } from '../src/core/raster.js';
@@ -72,6 +72,17 @@ export function run() {
     csv.length === 10 && csv[1] === `1,"a ""quoted"", name",1,${pl[8].x.toFixed(1)},${pl[8].y.toFixed(1)},${pl[8].rotDeg.toFixed(2)}` && csv[9].startsWith('9,'), csv[1]);
   const info = Object.fromEntries(items.slice(0, 9).map((it) => [it.id, { name: it.name, lenMm: it.lenMm, widMm: it.widMm, areaMm2: it.areaMm2, outline: itemOutline(it), thumb: 'data:image/png;base64,', img: { url: '', x: 0, y: 0, w: 1, h: 1 } }]));
   const html = guideHTML({ W: 220, H: 220, units: 'mm', paper: 'a4', placements: pl, items: info, unused: [], bgHex: '#ffffff' });
+  // a placement whose item has no number is numbered after the highest, never borrowing another's
+  const partial = Object.fromEntries(pl.slice(0, 8).map((p, i) => [p.id, i + 1]));
+  const nums9 = byNumber(pl, partial).map((p) => p.num);
+  check('a placement without a number gets one after the highest, not a duplicate', new Set(nums9).size === 9 && Math.max(...nums9) === 9, nums9.join());
+  // copies without names: every key row has the Item cell the header promises
+  const pl2 = [...pl, { ...pl[0], n: 99, copy: 1, x: 200, y: 200 }];
+  const keyHTML = guideHTML({ W: 220, H: 220, units: 'mm', paper: 'a4', placements: pl2, items: Object.fromEntries(Object.entries(info).map(([k, v]) => [k, { ...v, name: '' }])), unused: [], bgHex: '#fff',
+    parts: { overview: false, layout: false, inventory: false, coords: false, sheets: false, key: true } });
+  const keyTable = keyHTML.slice(keyHTML.indexOf('<table class="key">'), keyHTML.indexOf('</table>'));
+  const cells = [...keyTable.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => (m[1].match(/<t[hd][ >]/g) || []).length);
+  check('with copies but no names, every key row has as many cells as the header', cells.length === 11 && cells.every((c) => c === cells[0]), `cells per row: ${[...new Set(cells)].join(', ')}`);
   const sheets = (html.match(/class="page fixed sheetpage"/g) || []).length;
   // inventory numbers: reading order, rows top to bottom, each left to right, photo after photo
   const box = (id, x, y, photoId = 'a') => ({ id, photoId, x0: x, y0: y, w: 20, h: 20, excluded: false });

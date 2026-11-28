@@ -66,8 +66,14 @@ export function sheetRoom(paper) {
 
 /** Placements with their inventory numbers (`num`), in number order (copies by copy). */
 export function byNumber(placements, numbers) {
-  return placements.map((p, i) => ({ ...p, num: numbers && numbers[p.id] ? numbers[p.id] : i + 1 }))
-    .sort((a, b) => a.num - b.num || (a.copy || 0) - (b.copy || 0));
+  // one without a number (the app prevents it) is numbered after the highest, never borrowing another's
+  let next = Math.max(0, ...Object.values(numbers || {})) + 1;
+  const extra = new Map();
+  return placements.map((p) => {
+    let num = numbers && numbers[p.id];
+    if (!num) { if (!extra.has(p.id)) extra.set(p.id, next++); num = extra.get(p.id); }
+    return { ...p, num };
+  }).sort((a, b) => a.num - b.num || (a.copy || 0) - (b.copy || 0));
 }
 
 /**
@@ -171,7 +177,7 @@ export function guideHTML(o) {
     const rows = order.map((p) => {
       const it = o.items[p.id];
       return `<tr><td class="n">${p.num}</td><td><div class="th"><img src="${it.thumb}" style="transform:rotate(${f2(p.rotDeg)}deg)" alt=""></div></td>` +
-        `${named || p.copy ? `<td>${escapeXml(it.name)}${p.copy ? ` (copy ${p.copy + 1})` : ''}</td>` : ''}<td class="n">${L(it.lenMm, 1)} × ${L(it.widMm, 1)}</td>` +
+        `${named || anyCopy ? `<td>${escapeXml(it.name)}${p.copy ? ` (copy ${p.copy + 1})` : ''}</td>` : ''}<td class="n">${L(it.lenMm, 1)} × ${L(it.widMm, 1)}</td>` +
         `<td class="n">${Math.round(p.rotDeg)}°</td></tr>`;
     });
     const unused = (o.unused || []).map((t) => `<span class="un"><img src="${t.thumb}" alt=""> ${t.num ? `#${t.num} ` : ''}${escapeXml(t.name)}</span>`).join('');

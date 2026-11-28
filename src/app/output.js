@@ -5,21 +5,31 @@ import { app, $, download, escapeHtml, canvasFromRGBA } from './state.js';
 import { itemCanvas, layoutCanvas } from './draw.js';
 import { preparedTarget } from './target.js';
 import { invNumbers } from './inventory.js';
+import { itemsSignature } from './arrange.js';
 import { guideHTML, PAPERS, pageWindows, sheetRoom, outlinePath, coordinatesCSV } from '../core/guide.js';
 import { itemOutline } from '../core/items.js';
 
 const S = app.state;
 
 const hasLayout = () => !!(S.layout && S.layout.placements.length && !S.layout.running);
+/**
+ * The layout's items are still the inventory's: nothing it places was deleted,
+ * merged, split, re-detected or excluded since. Otherwise the guide would draw
+ * shapes that are no longer (or never were) the objects on the table.
+ */
+const itemsCurrent = () => !!(S.layout && S.layout.made && S.layout.made.items === itemsSignature());
 
 export function refresh() {
-  const ok = hasLayout();
+  const changed = hasLayout() && !itemsCurrent();
+  const ok = hasLayout() && !changed;
   $('gUnused').checked = S.settings.guideUnused;
   for (const id of ['printGuide', 'exportPNG', 'exportSVG', 'exportCSV', 'exportJSON']) $(id).disabled = !ok;
   const paper = PAPERS[$('paper').value] || PAPERS.letter;
   const { pw, ph } = sheetRoom(paper);
   const n = pageWindows(S.canvas.widthMm, S.canvas.heightMm, pw, ph).windows.length;
-  $('guideNote').textContent = ok
+  $('guideNote').textContent = changed
+    ? 'The inventory changed since this layout was made: Refine it (or Arrange again) to print or export.'
+    : ok
     ? `${n} sheet${n > 1 ? 's' : ''} at 1:1 on ${paper.label}. Print at 100% (actual size): every sheet has a 100 mm bar to check.`
     : 'Arrange first; the guide is made from the layout.';
 }

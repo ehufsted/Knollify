@@ -58,10 +58,10 @@ export function invNumbers() {
   return inventoryNumbers(S.items, S.photos.map((p) => p.id), only);
 }
 
-/** '#12 blue button', '#12', or 'excluded' for an item. */
+/** '#12 blue button', '#12', 'excluded', or 'not used' (unnumbered because the guide leaves unused items out). */
 export function itemLabel(it, nums = invNumbers()) {
   const n = nums.get(it.id);
-  return `${n ? `#${n}` : 'excluded'}${it.name ? ` ${it.name}` : ''}`;
+  return `${n ? `#${n}` : it.excluded ? 'excluded' : 'not used'}${it.name ? ` ${it.name}` : ''}`;
 }
 
 export const activePhoto = () => S.photos.find((p) => p.id === S.activePhoto) || null;
@@ -156,6 +156,8 @@ export async function detect(p, keep = null) {
     Object.assign(p, { rect: r.rect, rectCanvas: null, pxPerMm: r.pxPerMm, Wmm: r.Wmm, Hmm: r.Hmm, bgHex: r.bgHex, gains: r.gains, status: 'ready', edited: !!keep });
     if (r.corners && p.calib.method === 'markers') p.calib.corners = r.corners;
     for (const it of r.items) it.outline = null;
+    // detected afresh, the objects are new: new ids, so no layout can mistake them for the old ones
+    if (!keep) for (const it of r.items) it.id = newId(`${p.id}-`);
     // this photo's items replace its old ones, in place
     const before = S.items.filter((t) => t.photoId !== p.id);
     const order = new Map(S.photos.map((q, i) => [q.id, i]));

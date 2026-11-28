@@ -30,11 +30,14 @@ const solverItem = (t) => ({
   cx: t.cx, cy: t.cy, axis: t.axis, areaMm2: t.areaMm2, lenMm: t.lenMm, widMm: t.widMm, meanLin: t.meanLin,
 });
 
+/** The usable items as the solver saw them: ids, quantities, exclusions and shapes (a merge or split keeps an id). */
+export const itemsSignature = () => S.items.map((t) => `${t.id}:${t.qty}:${t.excluded}:${t.areaMm2.toFixed(3)}`).join(',');
+
 export function currentSettings() {
   return {
     canvas: { ...S.canvas }, settings: { ...S.settings },
     target: JSON.stringify([S.target.name, S.target.crop, S.target.adjust]),
-    items: S.items.map((t) => `${t.id}:${t.qty}:${t.excluded}`).join(','),
+    items: itemsSignature(),
   };
 }
 

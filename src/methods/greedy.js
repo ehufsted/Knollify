@@ -23,6 +23,9 @@ export const greedy = {
       .sort((a, b) => P.prep[P.inst[b].i].item.areaMm2 - P.prep[P.inst[a].i].item.areaMm2 || a - b);
     const total = queue.length;
     let done = 0;
+    // best next: items that found nothing to improve since the last placement
+    // (the layout has not changed since, so they are unlikely to now; any placement resets it)
+    const failed = new Set();
     return {
       label: order === 'bestNext' ? 'Best-next greedy' : 'Greedy',
       progress: () => (total ? done / total : 1),
@@ -38,7 +41,7 @@ export const greedy = {
         // best next: a few candidates (distinct items first), each with fewer tries
         const seenItems = new Set(), pool = [];
         for (const n of queue) {
-          if (seenItems.has(P.inst[n].i)) continue;
+          if (seenItems.has(P.inst[n].i) || failed.has(P.inst[n].i)) continue;
           seenItems.add(P.inst[n].i);
           pool.push(n);
         }
@@ -52,7 +55,14 @@ export const greedy = {
           const r = bestPlacement(P, n, Math.max(12, tries >> 2), rand);
           if (r && (!best || r.d < best.d)) best = { n, ...r };
         }
-        if (!best) { done = total; queue.length = 0; return false; }
+        if (!best) {
+          // none of these helps; give the rest a turn, and stop only when every item has had one
+          for (const n of picks) failed.add(P.inst[n].i);
+          if (pool.length) return true;
+          done = total; queue.length = 0;
+          return false;
+        }
+        failed.clear();
         P.set(best.n, best.pose);
         queue.splice(queue.indexOf(best.n), 1);
         done++;
