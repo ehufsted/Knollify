@@ -226,5 +226,44 @@ export function itemOutline(it) {
   return out;
 }
 
+/**
+ * Items of one photo in READING ORDER: rows from top to bottom, each row left
+ * to right. Objects lie scattered, not in rows, so a row is grown down the
+ * photo: sorted by the centre of their bounding boxes, an item joins the
+ * current row while its centre is within ROW × the median item height below
+ * the row's first item, and starts the next row otherwise.
+ */
+export function readingOrder(items, ROW = 0.6) {
+  const c = items.map((t) => ({ t, x: t.x0 + t.w / 2, y: t.y0 + t.h / 2 }));
+  const hs = items.map((t) => t.h).sort((a, b) => a - b);
+  const mh = hs.length ? hs[hs.length >> 1] : 1;
+  c.sort((a, b) => a.y - b.y || a.x - b.x);
+  const out = [];
+  for (let i = 0; i < c.length;) {
+    let j = i + 1;
+    while (j < c.length && c[j].y - c[i].y < ROW * mh) j++;
+    out.push(...c.slice(i, j).sort((a, b) => a.x - b.x).map((e) => e.t));
+    i = j;
+  }
+  return out;
+}
+
+/**
+ * The inventory number of every item that will be solved with (excluded ones
+ * get none): 1, 2, 3, ... in reading order within each photo, photo after
+ * photo. It is the one number an object has everywhere: on the inventory
+ * pages, the sheets, the key and in the app. Copies of an item share it.
+ * @param {string[]} photoOrder  photo ids in order
+ * @returns {Map<string, number>} item id -> number
+ */
+export function inventoryNumbers(items, photoOrder) {
+  const out = new Map();
+  let n = 0;
+  for (const pid of photoOrder) {
+    for (const t of readingOrder(items.filter((t) => t.photoId === pid && !t.excluded))) out.set(t.id, ++n);
+  }
+  return out;
+}
+
 /** Total area of the items that will be solved with, counting quantities. */
 export const inventoryArea = (items) => items.reduce((s, t) => s + (t.excluded ? 0 : t.areaMm2 * (t.qty || 1)), 0);

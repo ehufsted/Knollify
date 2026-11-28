@@ -30,7 +30,10 @@ picture: a printable, true-size build guide.
   outlined and numbered (to find each one), build steps from the centre out, a
   coordinate table, and 1:1 sheets tiled over Letter or A4 with outlines,
   numbers, an alignment grid, crop marks and a 100 mm test bar on every sheet.
-  Also PNG, true-size SVG and layout JSON.
+  Also PNG, true-size SVG and layout JSON. Every object has one number
+  everywhere, its inventory number: the objects in the inventory photos counted
+  in reading order (rows top to bottom, each left to right, photo after photo),
+  so a number read off a sheet is quick to find on the table.
 - **Projects** are single `.knoll.json` files you keep (original photos inside,
   every manual fix kept). Unsaved work is also kept in the browser as a safety
   copy and offered back after a crash.

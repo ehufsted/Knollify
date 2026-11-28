@@ -67,16 +67,16 @@ export function processPhoto(rgba, photo, keep = null) {
   if (keep) {
     items = [];
     for (const t of keep) {
-      if (t.x0 + t.w > rect.width || t.y0 + t.h > rect.height) { warnings.push(`${t.name} no longer fits the photo and was left out`); continue; }
+      if (t.x0 + t.w > rect.width || t.y0 + t.h > rect.height) { warnings.push(`${t.name || 'an item'} no longer fits the photo and was left out`); continue; }
       let mask;
-      try { mask = decodeRLE(t.mask, t.w * t.h); } catch { warnings.push(`${t.name}: damaged outline, left out`); continue; }
+      try { mask = decodeRLE(t.mask, t.w * t.h); } catch { warnings.push(`${t.name || 'an item'}: damaged outline, left out`); continue; }
       try {
         items.push(cutItem(rect, { x0: t.x0, y0: t.y0, w: t.w, h: t.h, mask }, { id: t.id, name: t.name, qty: t.qty, excluded: t.excluded, photoId: photo.id, pxPerMm: R }));
-      } catch { warnings.push(`${t.name}: empty, left out`); }
+      } catch { warnings.push(`${t.name || 'an item'}: empty, left out`); }
     }
   } else {
     items = seg.regions.map((r, i) => cutItem(rect, r, {
-      id: `${photo.id}-${i + 1}`, name: `${photo.short || 'Item'} ${i + 1}`, photoId: photo.id, pxPerMm: R, flags: r.flags,
+      id: `${photo.id}-${i + 1}`, name: '', photoId: photo.id, pxPerMm: R, flags: r.flags,
     }));
   }
   return { rect, pxPerMm: R, Wmm, Hmm, bgHex: seg.bgHex, gains, items, dropped: seg.dropped, corners, warnings };

@@ -9,9 +9,9 @@ import { app, $, setSeg } from './state.js';
 import { registerView, paint, setView, tip } from './views.js';
 import { drawLayout } from './draw.js';
 import { preparedTarget } from './target.js';
+import { invNumbers, itemLabel } from './inventory.js';
 import { PIPELINES, EFFORT, refineStages } from '../methods/index.js';
 import { SNAP_STEPS } from '../core/poses.js';
-import { buildOrder } from '../core/guide.js';
 import { toMm, fromMm } from '../core/units.js';
 
 const S = app.state;
@@ -133,11 +133,12 @@ export function updateStats() {
 // ------------------------------------------------------------------ views
 const byId = () => new Map(S.items.map((t) => [t.id, t]));
 
+/** Placements labelled with their items' inventory numbers (when Numbers is on). */
 function numbered() {
   const pl = S.layout.placements;
   if (!$('showNums').checked) return pl;
-  const order = buildOrder(pl.map((p) => ({ ...p })), S.canvas.widthMm, S.canvas.heightMm);
-  return order;
+  const nums = invNumbers();
+  return pl.map((p) => ({ ...p, num: nums.get(p.id) }));
 }
 
 function squintPx(k) { return $('squint').checked ? S.canvas.viewM * 1000 * Math.tan((0.2 * Math.PI) / 180) * k : 0; }
@@ -167,7 +168,7 @@ registerView('layout', {
     const p = placementAt(x, y);
     if (!p) { tip(ev, ''); return; }
     const it = byId().get(p.id);
-    tip(ev, `${it.name}${p.copy ? ` (copy ${p.copy + 1})` : ''} · turned ${Math.round(p.rotDeg)}°`);
+    tip(ev, `${itemLabel(it)}${p.copy ? ` (copy ${p.copy + 1})` : ''} · turned ${Math.round(p.rotDeg)}°`);
   },
 });
 

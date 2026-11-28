@@ -7,7 +7,13 @@
 //   key         every placed item by number: picture, name, size, turn, step;
 //               then the unused items
 //   inventory   each inventory photo with every item outlined and labelled with
-//               its number(s), to find the objects by (unused ones dashed)
+//               its number, to find the objects by (unused ones dashed)
+//
+// ONE NUMBER PER OBJECT. Every page labels an object with its INVENTORY
+// number (core/items.js's inventoryNumbers: reading order in the inventory
+// photos), so a number read off a sheet is found in the photo by reading it
+// like a page. Copies of an item share its number. The build order is separate:
+// the steps list inventory numbers in the order to place them.
 //   steps       the build order, centre outward, a few items per step
 //   coords      each item's centre (from the canvas's top-left) and turn, for
 //               measuring instead of using the sheets
@@ -54,12 +60,12 @@ export function sheetRoom(paper) {
   return { pw: paper.w - 2 * MARGIN, ph: paper.h - 2 * MARGIN - CAPTION - FOOT };
 }
 
-/** Build order: centre outward, numbered from 1. Returns placements with `num` and `step`, in order. */
+/** Build order: centre outward. Returns placements with `seq` (1, 2, ...) and `step`, in that order. */
 export function buildOrder(placements, W, H) {
   const cx = W / 2, cy = H / 2;
   return placements.slice()
     .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy) || a.n - b.n)
-    .map((p, i) => ({ ...p, num: i + 1, step: Math.floor(i / STEP_SIZE) + 1 }));
+    .map((p, i) => ({ ...p, seq: i + 1, step: Math.floor(i / STEP_SIZE) + 1 }));
 }
 
 export const escapeXml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,9 +81,10 @@ export function outlinePath(loops) {
  *   W, H: canvas mm; units; paper ('letter'|'a4'); title; bgHex
  *   placements: [{n, id, x, y, rotDeg, copy}] (mm, degrees)
  *   items: {id: {name, lenMm, widMm, areaMm2, outline (loops), img: {url, x, y, w, h} (mm, local frame), thumb (url)}}
- *   unused: [{name, thumb, lenMm, widMm}]
+ *   numbers: {id: inventory number}
+ *   unused: [{num, name, thumb, lenMm, widMm}]
  *   previewURL, targetURL; stats: {rmsDE, coverage, viewM}
- *   inventory: {photos: [{name, url, W, H}] (mm), items: [{id, name, photo (index), x, y (centroid, photo mm), outline}]}
+ *   inventory: {photos: [{name, url, W, H}] (mm), items: [{id, num, name, photo (index), x, y (centroid, photo mm), outline}]}
  *   parts: {overview, layout, key, inventory, steps, coords, sheets} booleans
  *   fill: true = item photos on the sheets and the one-page layout
  */
@@ -87,6 +94,9 @@ export function guideHTML(o) {
   const L = (mm, dp) => lenNum(mm, u, dp);
   const parts = { overview: true, layout: true, key: true, inventory: true, steps: true, coords: true, sheets: true, ...(o.parts || {}) };
   const order = buildOrder(o.placements, o.W, o.H);
+  for (const p of order) p.num = o.numbers && o.numbers[p.id] ? o.numbers[p.id] : p.seq;
+  const named = Object.values(o.items).some((it) => it.name);   // the Item column only when something has a name
+  const label = (p) => `#${p.num}${o.items[p.id].name ? ` ${escapeXml(o.items[p.id].name)}` : ''}`;
   const { pw, ph } = sheetRoom(paper);
   const pages = pageWindows(o.W, o.H, pw, ph);
   const out = [];
@@ -142,38 +152,40 @@ export function guideHTML(o) {
   }
 
   if (parts.key) {
-    const rows = order.map((p) => {
+    const anyCopy = order.some((p) => p.copy);
+    const byNum = order.slice().sort((a, b) => a.num - b.num || a.copy - b.copy);
+    const rows = byNum.map((p) => {
       const it = o.items[p.id];
       return `<tr><td class="n">${p.num}</td><td><div class="th"><img src="${it.thumb}" style="transform:rotate(${f2(p.rotDeg)}deg)" alt=""></div></td>` +
-        `<td>${escapeXml(it.name)}${p.copy ? ` (copy ${p.copy + 1})` : ''}</td><td class="n">${L(it.lenMm, 1)} × ${L(it.widMm, 1)}</td>` +
+        `${named || p.copy ? `<td>${escapeXml(it.name)}${p.copy ? ` (copy ${p.copy + 1})` : ''}</td>` : ''}<td class="n">${L(it.lenMm, 1)} × ${L(it.widMm, 1)}</td>` +
         `<td class="n">${Math.round(p.rotDeg)}°</td><td class="n">${p.step}</td></tr>`;
     });
-    const unused = (o.unused || []).map((t) => `<span class="un"><img src="${t.thumb}" alt=""> ${escapeXml(t.name)}</span>`).join('');
+    const unused = (o.unused || []).map((t) => `<span class="un"><img src="${t.thumb}" alt=""> ${t.num ? `#${t.num} ` : ''}${escapeXml(t.name)}</span>`).join('');
     const per = 22;
     for (let i = 0; i < Math.max(1, rows.length); i += per) {
       page(`${title} — item key${rows.length > per ? ` (${i / per + 1})` : ''}`,
-        `<table class="key"><thead><tr><th>#</th><th>As placed</th><th>Item</th><th>Size (${u})</th><th>Turn</th><th>Step</th></tr></thead><tbody>${rows.slice(i, i + per).join('')}</tbody></table>` +
+        `<table class="key"><thead><tr><th>#</th><th>As placed</th>${named || anyCopy ? '<th>Item</th>' : ''}<th>Size (${u})</th><th>Turn</th><th>Step</th></tr></thead><tbody>${rows.slice(i, i + per).join('')}</tbody></table>` +
         (i + per >= rows.length && unused ? `<h2>Not used (${o.unused.length})</h2><div class="unused">${unused}</div>` : ''));
     }
   }
 
   if (parts.inventory && o.inventory && o.inventory.photos.length) {
-    const nums = new Map();
-    for (const p of order) { if (!nums.has(p.id)) nums.set(p.id, []); nums.get(p.id).push(p.num); }
+    const used = new Set(order.map((p) => p.id));
     o.inventory.photos.forEach((ph, pi) => {
       const its = o.inventory.items.filter((t) => t.photo === pi);
       if (!its.length) return;
       const k = Math.min(pw / ph.W, fullH / ph.H);
       const f = Math.max(2.6 / k, 1);
-      const shapes = its.map((t) => `<path transform="translate(${f2(t.x)} ${f2(t.y)})" d="${outlinePath(t.outline)}" class="${nums.has(t.id) ? 'iol' : 'iol un'}" style="stroke-width:${f2(0.45 / k)}"/>`).join('');
-      const labels = its.filter((t) => nums.has(t.id)).map((t) =>
-        `<text x="${f2(t.x)}" y="${f2(t.y)}" font-size="${f2(f)}" class="ilab" style="stroke-width:${f2(0.9 / k)}">${nums.get(t.id).join(',')}</text>`).join('');
-      const unused = its.filter((t) => !nums.has(t.id)).length;
+      const shapes = its.map((t) => `<path transform="translate(${f2(t.x)} ${f2(t.y)})" d="${outlinePath(t.outline)}" class="${used.has(t.id) ? 'iol' : 'iol spare'}" style="stroke-width:${f2(0.45 / k)}"/>`).join('');
+      const labels = its.filter((t) => t.num).map((t) =>
+        `<text x="${f2(t.x)}" y="${f2(t.y)}" font-size="${f2(f)}" class="ilab${used.has(t.id) ? '' : ' spare'}" style="stroke-width:${f2(0.9 / k)}">${t.num}</text>`).join('');
+      const unused = its.filter((t) => !used.has(t.id)).length;
       page(`${title} — inventory${o.inventory.photos.length > 1 ? ` ${pi + 1} of ${o.inventory.photos.length}` : ''}: ${ph.name}`,
         `<h2>Where each item is: ${escapeXml(ph.name)}</h2>` +
         `<svg class="whole" width="${f2(ph.W * k)}mm" height="${f2(ph.H * k)}mm" viewBox="0 0 ${f2(ph.W)} ${f2(ph.H)}">` +
         `<image href="${ph.url}" width="${f2(ph.W)}" height="${f2(ph.H)}" preserveAspectRatio="none"/>${shapes}${labels}</svg>` +
-        `<p class="small">Numbers are the item key's${unused ? `; dashed outlines (${unused}) are not used in this layout` : ''}.</p>`, 'invpage');
+        `<p class="small">Numbered in reading order, row by row, as on every page of this guide${o.inventory.photos.length > 1 ? ' (counting on from the previous photo)' : ''}` +
+        `${unused ? `; the ${unused} with dashed outlines and grey numbers are not used in this layout` : ''}.</p>`, 'invpage');
     });
   }
 
@@ -181,7 +193,7 @@ export function guideHTML(o) {
     const list = [];
     for (let s = 1; s <= steps; s++) {
       const its = order.filter((p) => p.step === s);
-      list.push(`<li><b>Step ${s}</b>: ${its.map((p) => `#${p.num} ${escapeXml(o.items[p.id].name)}`).join(', ')}</li>`);
+      list.push(`<li><b>Step ${s}</b>: ${its.map(label).join(', ')}</li>`);
     }
     page(`${title} — build steps`, `<h2>Build steps (centre outward)</h2><ol class="steps">${list.join('')}</ol>`);
   }
@@ -189,10 +201,10 @@ export function guideHTML(o) {
   if (parts.coords && order.length) {
     const per = 40;
     for (let i = 0; i < order.length; i += per) {
-      const rows = order.slice(i, i + per).map((p) => `<tr><td class="n">${p.num}</td><td>${escapeXml(o.items[p.id].name)}</td><td class="n">${L(p.x, 1)}</td><td class="n">${L(p.y, 1)}</td><td class="n">${f2(p.rotDeg)}°</td></tr>`).join('');
+      const rows = order.slice(i, i + per).map((p) => `<tr><td class="n">${p.seq}</td><td class="n">${p.num}</td>${named ? `<td>${escapeXml(o.items[p.id].name)}</td>` : ''}<td class="n">${L(p.x, 1)}</td><td class="n">${L(p.y, 1)}</td><td class="n">${f2(p.rotDeg)}°</td></tr>`).join('');
       page(`${title} — coordinates${order.length > per ? ` (${i / per + 1})` : ''}`,
         `<p>Item centres (the middle of each object's area) measured from the canvas's top-left corner, x to the right and y down, in ${u}; the turn is clockwise from how the item lay in the inventory photo.</p>` +
-        `<table class="coords"><thead><tr><th>#</th><th>Item</th><th>x</th><th>y</th><th>Turn</th></tr></thead><tbody>${rows}</tbody></table>`);
+        `<table class="coords"><thead><tr><th>Order</th><th>#</th>${named ? '<th>Item</th>' : ''}<th>x</th><th>y</th><th>Turn</th></tr></thead><tbody>${rows}</tbody></table>`);
     }
   }
 
@@ -241,7 +253,8 @@ export function guideHTML(o) {
   svg.whole .ol { fill: none; stroke: #000; stroke-width: calc(0.25px / var(--k, 1)); }
   svg.whole .lab circle { fill: #fff; fill-opacity: 0.85; stroke: #000; stroke-width: calc(0.2px / var(--k, 1)); }
   svg.whole .lab text { text-anchor: middle; dominant-baseline: central; font-weight: 700; }
-  .iol { fill: none; stroke: #ffd400; } .iol.un { stroke: #fff; stroke-dasharray: 2 1.5; opacity: 0.8; }
+  .iol { fill: none; stroke: #ffd400; } .iol.spare { stroke: #fff; stroke-dasharray: 2 1.5; opacity: 0.8; }
+  .ilab.spare { fill: #777; }
   .ilab { text-anchor: middle; dominant-baseline: central; font-weight: 800; fill: #000; stroke: #fff; paint-order: stroke; stroke-linejoin: round; }
   p.small { font-size: 8pt; color: #555; margin: 2mm 0 0; }
   .sheet .canvas { fill: none; stroke: #000; stroke-width: 0.4; }

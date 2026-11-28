@@ -20,7 +20,7 @@ import { readDpi, SCAN_MIN_DPI } from '../core/imagemeta.js';
 import { synthPhoto, SAMPLES } from '../core/synth.js';
 import { CALIB_DEFAULT, WB_DEFAULT } from '../core/project.js';
 import { SEG_DEFAULTS } from '../core/segment.js';
-import { mergeItems, splitItem, itemOutline, inventoryArea } from '../core/items.js';
+import { mergeItems, splitItem, itemOutline, inventoryArea, inventoryNumbers } from '../core/items.js';
 import { flagSizes } from '../core/segment.js';
 import { markerSheetHTML } from '../core/markers.js';
 import { PAPERS } from '../core/guide.js';
@@ -45,6 +45,15 @@ function spawn() {
 function job(msg) {
   const id = ++jobId;
   return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ ...msg, jobId: id }); });
+}
+
+/** Every usable item's inventory number (reading order, photo by photo): the one number it has everywhere. */
+export const invNumbers = () => inventoryNumbers(S.items, S.photos.map((p) => p.id));
+
+/** '#12 blue button', '#12', or 'excluded' for an item. */
+export function itemLabel(it, nums = invNumbers()) {
+  const n = nums.get(it.id);
+  return `${n ? `#${n}` : 'excluded'}${it.name ? ` ${it.name}` : ''}`;
 }
 
 export const activePhoto = () => S.photos.find((p) => p.id === S.activePhoto) || null;
@@ -230,7 +239,7 @@ function refreshSelection() {
   if (!sel.length) return;
   const one = sel.length === 1 ? sel[0] : null;
   $('selTitle').innerHTML = one
-    ? `<b>${escapeHtml(one.name)}</b> · ${lenText(one.lenMm, S.units, S.units === 'in' ? 2 : 0)} × ${lenText(one.widMm, S.units, S.units === 'in' ? 2 : 0)}, ${areaText(one.areaMm2, S.units)}` +
+    ? `<b>${escapeHtml(itemLabel(one))}</b> · ${lenText(one.lenMm, S.units, S.units === 'in' ? 2 : 0)} × ${lenText(one.widMm, S.units, S.units === 'in' ? 2 : 0)}, ${areaText(one.areaMm2, S.units)}` +
       `${one.flags && one.flags.length ? ` <span class="warn">${one.flags.map(flagText).join(', ')}</span>` : ''}`
     : `<b>${sel.length} items selected</b>`;
   $('nameRow').hidden = !one; $('qtyRow').hidden = !one;
@@ -297,7 +306,7 @@ function doSplit(item, a, b) {
   const parts = splitItem(item, pa, pb, 20);
   if (parts.length < 2) { app.on.setStatus('that line does not cut the item in two', 'warn'); return; }
   const at = S.items.indexOf(item);
-  parts.forEach((t, i) => { t.id = i ? newId(`${item.photoId}-`) : item.id; t.name = i ? `${item.name} (${i + 1})` : item.name; t.flags = []; });
+  parts.forEach((t, i) => { t.id = i ? newId(`${item.photoId}-`) : item.id; t.name = item.name; t.flags = []; });
   app.itemCanvas.delete(item.id);
   S.items.splice(at, 1, ...parts);
   S.selection = new Set(parts.map((t) => t.id));
@@ -402,6 +411,18 @@ registerView('photo', {
       }
       ctx.restore();
       ctx.setLineDash([]);
+      // inventory numbers, at each item's centre
+      const nums = invNumbers();
+      ctx.font = `700 ${lw(12)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      for (const it of S.items) {
+        const n = it.photoId === p.id && nums.get(it.id);
+        if (!n) continue;
+        const x = (it.x0 + it.cx) * k, y = (it.y0 + it.cy) * k;
+        ctx.lineWidth = lw(3); ctx.strokeStyle = '#000c'; ctx.strokeText(String(n), x, y);
+        ctx.fillStyle = S.selection.has(it.id) ? '#ffd84a' : '#fff'; ctx.fillText(String(n), x, y);
+      }
       if (line) {
         ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = lw(2);
         ctx.beginPath(); ctx.moveTo(line[0][0] * k, line[0][1] * k); ctx.lineTo(line[1][0] * k, line[1][1] * k); ctx.stroke();
@@ -484,7 +505,7 @@ registerView('photo', {
     const it = itemAt(p, x, y);
     const id = it ? it.id : null;
     if (id !== hoverId) { hoverId = id; paint(); }
-    tip(ev, it ? `${it.name} · ${lenText(it.lenMm, S.units, 0)} × ${lenText(it.widMm, S.units, 0)}${it.qty > 1 ? ` · ×${it.qty}` : ''}${it.excluded ? ' · excluded' : ''}` : '');
+    tip(ev, it ? `${itemLabel(it)} · ${lenText(it.lenMm, S.units, 0)} × ${lenText(it.widMm, S.units, 0)}${it.qty > 1 ? ` · ×${it.qty}` : ''}${it.excluded ? ' · excluded' : ''}` : '');
   },
   key(ev) {
     if (ev.key === 'Delete' && S.selection.size) $('itemDelete').click();
@@ -495,7 +516,10 @@ registerView('photo', {
 // ------------------------------------------------------------------ Items view
 registerView('items', {
   dom(grid) {
-    const sorted = S.items.slice().sort((a, b) => (b.flags && b.flags.length ? 1 : 0) - (a.flags && a.flags.length ? 1 : 0));
+    // flagged first, then by inventory number, excluded last
+    const nums = invNumbers();
+    const rank = (t) => (t.flags && t.flags.length ? 0 : 1e6) + (nums.get(t.id) || 2e6);
+    const sorted = S.items.slice().sort((a, b) => rank(a) - rank(b));
     grid.innerHTML = '';
     for (const it of sorted) {
       const card = document.createElement('div');
@@ -506,7 +530,7 @@ registerView('items', {
       pic.appendChild(copyCanvas(itemCanvas(it)));
       card.appendChild(pic);
       const info = document.createElement('div');
-      info.innerHTML = `<b>${escapeHtml(it.name)}</b>${lenText(it.lenMm, S.units, S.units === 'in' ? 1 : 0)} × ${lenText(it.widMm, S.units, S.units === 'in' ? 1 : 0)}` +
+      info.innerHTML = `<b>${escapeHtml(itemLabel(it, nums))}</b>${lenText(it.lenMm, S.units, S.units === 'in' ? 1 : 0)} × ${lenText(it.widMm, S.units, S.units === 'in' ? 1 : 0)}` +
         `${it.qty > 1 ? ` <span class="chip">×${it.qty}</span>` : ''}${it.excluded ? ' <span class="chip">excluded</span>' : ''}` +
         `${it.flags && it.flags.length ? `<div class="fl">${it.flags.map(flagText).join('; ')}</div>` : ''}`;
       card.appendChild(info);
@@ -523,7 +547,7 @@ registerView('items', {
     }
   },
   empty: () => (S.items.length ? '' : 'No items yet.'),
-  hint: () => (S.items.length ? 'Flagged items first. Click to select, Shift-click for several, double-click to see it in its photo.' : ''),
+  hint: () => (S.items.length ? 'Numbered in reading order, photo by photo: the number each item has on every page. Flagged first. Click to select, Shift-click for several, double-click to see it in its photo.' : ''),
 });
 
 function copyCanvas(src) {

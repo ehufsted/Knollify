@@ -4,6 +4,7 @@
 import { app, $, download, escapeHtml, canvasFromRGBA } from './state.js';
 import { itemCanvas, layoutCanvas } from './draw.js';
 import { preparedTarget } from './target.js';
+import { invNumbers } from './inventory.js';
 import { guideHTML, PAPERS, pageWindows, sheetRoom, outlinePath } from '../core/guide.js';
 import { itemOutline } from '../core/items.js';
 
@@ -49,6 +50,7 @@ function unusedList() {
 
 function printGuide() {
   const items = byId();
+  const nums = invNumbers();
   const fill = $('gFill').checked;
   const used = new Set(S.layout.placements.map((p) => p.id));
   const info = {};
@@ -65,14 +67,14 @@ function printGuide() {
   const thumbs = new Map();
   const unused = unusedList().map((t) => {
     if (!thumbs.has(t.id)) thumbs.set(t.id, scaledURL(itemCanvas(t), 80));
-    return { name: t.name, thumb: thumbs.get(t.id), lenMm: t.lenMm, widMm: t.widMm };
+    return { num: nums.get(t.id), name: t.name, thumb: thumbs.get(t.id), lenMm: t.lenMm, widMm: t.widMm };
   });
   // the inventory photos, for the numbered "where is it" pages
   const shown = S.photos.filter((p) => p.rect && S.items.some((t) => t.photoId === p.id && !t.excluded));
   const inventory = !$('gInventory').checked ? null : {
     photos: shown.map((p) => ({ name: p.name, url: scaledURL(p.rectCanvas || (p.rectCanvas = canvasFromRGBA(p.rect)), 1800, 'image/jpeg'), W: p.rect.width / p.pxPerMm, H: p.rect.height / p.pxPerMm })),
     items: S.items.filter((t) => !t.excluded && shown.some((p) => p.id === t.photoId)).map((t) => ({
-      id: t.id, name: t.name, photo: shown.findIndex((p) => p.id === t.photoId),
+      id: t.id, num: nums.get(t.id), name: t.name, photo: shown.findIndex((p) => p.id === t.photoId),
       x: (t.x0 + t.cx) / t.pxPerMm, y: (t.y0 + t.cy) / t.pxPerMm, outline: outlineOf(t),
     })),
   };
@@ -80,7 +82,7 @@ function printGuide() {
   const tgt = preparedTarget(720);
   const html = guideHTML({
     W: S.canvas.widthMm, H: S.canvas.heightMm, units: S.units, paper: $('paper').value, title: S.name, bgHex: S.canvas.bgHex,
-    placements: S.layout.placements, items: info, unused,
+    placements: S.layout.placements, items: info, unused, numbers: Object.fromEntries(nums),
     previewURL: prev.toDataURL('image/jpeg', 0.9), targetURL: tgt ? tgt.canvas.toDataURL('image/jpeg', 0.9) : '',
     stats: { coverage: S.layout.snap ? S.layout.snap.coverage : 0, viewM: S.canvas.viewM },
     parts: {
@@ -122,7 +124,7 @@ function exportSVG() {
   const body = S.layout.placements.map((p) => {
     const it = items.get(p.id);
     return `<g id="item-${escapeHtml(p.id)}${p.copy ? `-${p.copy}` : ''}" transform="translate(${p.x} ${p.y}) rotate(${p.rotDeg.toFixed(2)})">` +
-      `<title>${escapeHtml(it.name)}</title><use href="#im-${escapeHtml(p.id)}"/><path d="${outlinePath(outlineOf(it))}" fill="none" stroke="#000" stroke-width="0.25"/></g>`;
+      `<title>#${invNumbers().get(p.id)}${it.name ? ` ${escapeHtml(it.name)}` : ''}</title><use href="#im-${escapeHtml(p.id)}"/><path d="${outlinePath(outlineOf(it))}" fill="none" stroke="#000" stroke-width="0.25"/></g>`;
   }).join('\n');
   const W = S.canvas.widthMm, H = S.canvas.heightMm;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">\n` +
@@ -136,7 +138,7 @@ function exportJSON() {
     app: 'Knollify', kind: 'layout', units: 'mm',
     canvas: { width: S.canvas.widthMm, height: S.canvas.heightMm, color: S.canvas.bgHex },
     note: 'x, y: the item centroid from the canvas top-left, mm; rotDeg: clockwise turn from the item as photographed',
-    placements: S.layout.placements.map((p) => ({ id: p.id, name: items.get(p.id).name, copy: p.copy, x: +p.x.toFixed(2), y: +p.y.toFixed(2), rotDeg: +p.rotDeg.toFixed(2) })),
+    placements: S.layout.placements.map((p) => ({ id: p.id, number: invNumbers().get(p.id), name: items.get(p.id).name, copy: p.copy, x: +p.x.toFixed(2), y: +p.y.toFixed(2), rotDeg: +p.rotDeg.toFixed(2) })),
   };
   download(JSON.stringify(out, null, 1), `${fileStem()}.layout.json`, 'application/json');
 }
