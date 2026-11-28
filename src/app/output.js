@@ -14,6 +14,7 @@ const hasLayout = () => !!(S.layout && S.layout.placements.length && !S.layout.r
 
 export function refresh() {
   const ok = hasLayout();
+  $('gUnused').checked = S.settings.guideUnused;
   for (const id of ['printGuide', 'exportPNG', 'exportSVG', 'exportJSON']) $(id).disabled = !ok;
   const paper = PAPERS[$('paper').value] || PAPERS.letter;
   const { pw, ph } = sheetRoom(paper);
@@ -65,15 +66,16 @@ function printGuide() {
     };
   }
   const thumbs = new Map();
-  const unused = unusedList().map((t) => {
+  const unused = !S.settings.guideUnused ? [] : unusedList().map((t) => {
     if (!thumbs.has(t.id)) thumbs.set(t.id, scaledURL(itemCanvas(t), 80));
     return { num: nums.get(t.id), name: t.name, thumb: thumbs.get(t.id), lenMm: t.lenMm, widMm: t.widMm };
   });
   // the inventory photos, for the numbered "where is it" pages
-  const shown = S.photos.filter((p) => p.rect && S.items.some((t) => t.photoId === p.id && !t.excluded));
+  const shown = S.photos.filter((p) => p.rect && S.items.some((t) => t.photoId === p.id && nums.has(t.id)));
   const inventory = !$('gInventory').checked ? null : {
     photos: shown.map((p) => ({ name: p.name, url: scaledURL(p.rectCanvas || (p.rectCanvas = canvasFromRGBA(p.rect)), 1800, 'image/jpeg'), W: p.rect.width / p.pxPerMm, H: p.rect.height / p.pxPerMm })),
-    items: S.items.filter((t) => !t.excluded && shown.some((p) => p.id === t.photoId)).map((t) => ({
+    // left out unless numbered: with "Unused items" unticked, only the placed ones are
+    items: S.items.filter((t) => nums.has(t.id) && shown.some((p) => p.id === t.photoId)).map((t) => ({
       id: t.id, num: nums.get(t.id), name: t.name, photo: shown.findIndex((p) => p.id === t.photoId),
       x: (t.x0 + t.cx) / t.pxPerMm, y: (t.y0 + t.cy) / t.pxPerMm, outline: outlineOf(t),
     })),
@@ -151,4 +153,9 @@ export function init() {
   $('exportSVG').addEventListener('click', exportSVG);
   $('exportJSON').addEventListener('click', exportJSON);
   $('paper').addEventListener('change', refresh);
+  $('gUnused').addEventListener('change', () => {
+    S.settings.guideUnused = $('gUnused').checked;
+    app.on.markDirty();
+    app.on.refreshAll();    // the numbers in every view change with it
+  });
 }

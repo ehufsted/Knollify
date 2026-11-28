@@ -5,7 +5,7 @@
 //     items:  [{ id, photoId, name, qty, excluded, x0, y0, w, h, mask }],
 //     target: { src, crop, adjust } ,
 //     canvas: { widthMm, heightMm, bgHex, viewM },
-//     settings: { rotation, snapDeg, gapMm, overhangPct, matching, blend, pipeline, effort, seed },
+//     settings: { rotation, snapDeg, gapMm, overhangPct, matching, blend, pipeline, effort, seed, guideUnused },
 //     layout: { placements: [{ id, copy, x, y, rotDeg }], rmsDE, coverage, seed, pipeline } | null }
 //
 // src is { kind: 'file', name, dataURL } (the ORIGINAL file's bytes, never
@@ -34,6 +34,7 @@ export const CANVAS_DEFAULTS = { widthMm: 600, heightMm: 400, bgHex: '#efece4', 
 export const SETTINGS_DEFAULTS = {
   rotation: 'knolled', snapDeg: 15, gapMm: 2, overhangPct: 0,
   matching: 'color', blend: 0.5, pipeline: 'greedyAnneal', effort: 'normal', seed: 1,
+  guideUnused: true,   // the guide shows (and numbers) the items a layout does not use
 };
 export const CALIB_DEFAULT = () => ({ method: 'scale', corners: null, sizeMm: { w: 500, h: 350 }, scale: { kind: 'width', dpi: 300, widthMm: 600 } });
 export const WB_DEFAULT = () => ({ mode: 'off', hex: '#808080' });
@@ -145,6 +146,7 @@ export function parseProject(json) {
     pipeline: typeof st.pipeline === 'string' ? st.pipeline : D.pipeline,
     effort: typeof st.effort === 'string' ? st.effort : D.effort,
     seed: num(st.seed, D.seed, 'seed', (x) => Number.isInteger(x)),
+    guideUnused: typeof st.guideUnused === 'boolean' ? st.guideUnused : D.guideUnused,
   };
 
   let layout = null;

@@ -254,13 +254,15 @@ export function readingOrder(items, ROW = 0.6) {
  * photo. It is the one number an object has everywhere: on the inventory
  * pages, the sheets, the key and in the app. Copies of an item share it.
  * @param {string[]} photoOrder  photo ids in order
+ * @param {Set<string>|null} only  number only these items (the ones a layout
+ *   uses, when the guide leaves unused items out); the rest get none
  * @returns {Map<string, number>} item id -> number
  */
-export function inventoryNumbers(items, photoOrder) {
+export function inventoryNumbers(items, photoOrder, only = null) {
   const out = new Map();
   let n = 0;
   for (const pid of photoOrder) {
-    for (const t of readingOrder(items.filter((t) => t.photoId === pid && !t.excluded))) out.set(t.id, ++n);
+    for (const t of readingOrder(items.filter((t) => t.photoId === pid && !t.excluded && (!only || only.has(t.id))))) out.set(t.id, ++n);
   }
   return out;
 }

@@ -71,7 +71,7 @@ export function run() {
   check('build order runs centre outward, numbered from 1', ord[0].x === 110 && ord[0].y === 110 && ord.map((p) => p.seq).join() === '1,2,3,4,5,6,7,8,9');
   const info = Object.fromEntries(items.slice(0, 9).map((it) => [it.id, { name: it.name, lenMm: it.lenMm, widMm: it.widMm, areaMm2: it.areaMm2, outline: itemOutline(it), thumb: 'data:image/png;base64,', img: { url: '', x: 0, y: 0, w: 1, h: 1 } }]));
   const html = guideHTML({ W: 220, H: 220, units: 'mm', paper: 'a4', placements: pl, items: info, unused: [], bgHex: '#ffffff' });
-  const sheets = (html.match(/class="page sheetpage"/g) || []).length;
+  const sheets = (html.match(/class="page fixed sheetpage"/g) || []).length;
   // inventory numbers: reading order, rows top to bottom, each left to right, photo after photo
   const box = (id, x, y, photoId = 'a') => ({ id, photoId, x0: x, y0: y, w: 20, h: 20, excluded: false });
   const scattered = [box('r2b', 300, 104), box('r1b', 200, 8), box('r1a', 10, 0), box('r2a', 40, 96), box('r1c', 400, -2), box('p2', 0, 0, 'b'), { ...box('x', 5, 50), excluded: true }];
@@ -79,6 +79,9 @@ export function run() {
   check('inventory numbers run in reading order (rows, then left to right), then on to the next photo; excluded items get none',
     ['r1a', 'r1b', 'r1c', 'r2a', 'r2b', 'p2'].map((id) => nums.get(id)).join() === '1,2,3,4,5,6' && !nums.has('x'),
     ['r1a', 'r1b', 'r1c', 'r2a', 'r2b', 'p2'].map((id) => `${id}=${nums.get(id)}`).join(' '));
+  const placedOnly = inventoryNumbers(scattered, ['a', 'b'], new Set(['r1c', 'r2a', 'p2']));
+  check('with unused items left out, only the placed ones are numbered, still in reading order',
+    ['r1c', 'r2a', 'p2'].map((id) => placedOnly.get(id)).join() === '1,2,3' && placedOnly.size === 3, [...placedOnly].map(([k, v]) => `${k}=${v}`).join(' '));
 
   // the one-page layout and the numbered inventory: one number per object everywhere, unused ones dashed
   const numbers = Object.fromEntries(items.slice(0, 12).map((it, i) => [it.id, 12 - i]));

@@ -23,7 +23,14 @@
 //               line pages up by, crop marks, and a 100 mm test bar.
 //
 // PAGES ARE SIZED IN mm, and the sheets only stay 1:1 printed at 100% ("actual
-// size", not "fit to page"); the test bar says whether they did. DOM-free: the
+// size", not "fit to page"); the test bar says whether they did.
+//
+// TWO KINDS OF PAGE. Diagrams (overview, one-page layout, inventory photos,
+// sheets) are FIXED: exactly one sheet of paper each, laid out to fit it.
+// Lists (key, build steps, coordinates) FLOW: they run onto as many sheets as
+// they need, a table's header repeating on each, and no row split across two.
+// The paper margin is the @page margin, so a flowing list keeps it on every
+// sheet it runs onto. DOM-free: the
 // app passes the pictures (data URLs) in.
 
 import { rulerSVG } from './markers.js';
@@ -100,6 +107,7 @@ export function guideHTML(o) {
   const { pw, ph } = sheetRoom(paper);
   const pages = pageWindows(o.W, o.H, pw, ph);
   const out = [];
+  /** A page: `fixed` = exactly one sheet of paper; otherwise it flows onto as many as it needs. */
   const page = (caption, body, cls = '') => out.push(`<section class="page ${cls}"><div class="cap">${escapeXml(caption)}</div><div class="body">${body}</div></section>`);
   const title = o.title || 'Knollify build guide';
   const steps = order.length ? order[order.length - 1].step : 0;
@@ -139,7 +147,7 @@ export function guideHTML(o) {
       '<h2>How to build</h2><ol><li>Tape the sheets together and lay them on your surface (or mark the canvas with the coordinate table).</li>' +
         '<li>Follow the steps, centre outward: each item has a number on the sheet and in the key.</li>' +
         '<li>Match each item to its outline; the key shows it turned the way it goes.</li><li>Slide the sheets out, or leave them under if the canvas is the paper.</li></ol>',
-    ].join(''));
+    ].join(''), 'fixed');
   }
 
   if (parts.layout && order.length) {
@@ -148,7 +156,7 @@ export function guideHTML(o) {
     page(`${title} — the layout on one page`,
       `<h2>The layout, numbered (${k < 1 ? `scaled to ${Math.round(k * 100)}%` : 'actual size'})</h2>` +
       `<svg class="whole" width="${f2(o.W * k)}mm" height="${f2(o.H * k)}mm" viewBox="0 0 ${f2(o.W)} ${f2(o.H)}" style="--k:${f2(k)}">` +
-      `<rect width="${f2(o.W)}" height="${f2(o.H)}" class="canvas" fill="${o.fill ? o.bgHex : 'none'}"/>${placedSVG(order, fs)}</svg>`);
+      `<rect width="${f2(o.W)}" height="${f2(o.H)}" class="canvas" fill="${o.fill ? o.bgHex : 'none'}"/>${placedSVG(order, fs)}</svg>`, 'fixed');
   }
 
   if (parts.key) {
@@ -161,12 +169,9 @@ export function guideHTML(o) {
         `<td class="n">${Math.round(p.rotDeg)}°</td><td class="n">${p.step}</td></tr>`;
     });
     const unused = (o.unused || []).map((t) => `<span class="un"><img src="${t.thumb}" alt=""> ${t.num ? `#${t.num} ` : ''}${escapeXml(t.name)}</span>`).join('');
-    const per = 22;
-    for (let i = 0; i < Math.max(1, rows.length); i += per) {
-      page(`${title} — item key${rows.length > per ? ` (${i / per + 1})` : ''}`,
-        `<table class="key"><thead><tr><th>#</th><th>As placed</th>${named || anyCopy ? '<th>Item</th>' : ''}<th>Size (${u})</th><th>Turn</th><th>Step</th></tr></thead><tbody>${rows.slice(i, i + per).join('')}</tbody></table>` +
-        (i + per >= rows.length && unused ? `<h2>Not used (${o.unused.length})</h2><div class="unused">${unused}</div>` : ''));
-    }
+    page(`${title} — item key`,
+      `<table class="key"><thead><tr><th class="n">#</th><th>As placed</th>${named || anyCopy ? '<th>Item</th>' : ''}<th class="n">Size (${u})</th><th class="n">Turn</th><th class="n">Step</th></tr></thead><tbody>${rows.join('')}</tbody></table>` +
+      (unused ? `<h2>Not used (${o.unused.length})</h2><div class="unused">${unused}</div>` : ''));
   }
 
   if (parts.inventory && o.inventory && o.inventory.photos.length) {
@@ -185,7 +190,7 @@ export function guideHTML(o) {
         `<svg class="whole" width="${f2(ph.W * k)}mm" height="${f2(ph.H * k)}mm" viewBox="0 0 ${f2(ph.W)} ${f2(ph.H)}">` +
         `<image href="${ph.url}" width="${f2(ph.W)}" height="${f2(ph.H)}" preserveAspectRatio="none"/>${shapes}${labels}</svg>` +
         `<p class="small">Numbered in reading order, row by row, as on every page of this guide${o.inventory.photos.length > 1 ? ' (counting on from the previous photo)' : ''}` +
-        `${unused ? `; the ${unused} with dashed outlines and grey numbers are not used in this layout` : ''}.</p>`, 'invpage');
+        `${unused ? `; the ${unused} with dashed outlines and grey numbers are not used in this layout` : ''}.</p>`, 'fixed invpage');
     });
   }
 
@@ -199,12 +204,11 @@ export function guideHTML(o) {
   }
 
   if (parts.coords && order.length) {
-    const per = 40;
-    for (let i = 0; i < order.length; i += per) {
-      const rows = order.slice(i, i + per).map((p) => `<tr><td class="n">${p.seq}</td><td class="n">${p.num}</td>${named ? `<td>${escapeXml(o.items[p.id].name)}</td>` : ''}<td class="n">${L(p.x, 1)}</td><td class="n">${L(p.y, 1)}</td><td class="n">${f2(p.rotDeg)}°</td></tr>`).join('');
-      page(`${title} — coordinates${order.length > per ? ` (${i / per + 1})` : ''}`,
+    {
+      const rows = order.map((p) => `<tr><td class="n">${p.seq}</td><td class="n">${p.num}</td>${named ? `<td>${escapeXml(o.items[p.id].name)}</td>` : ''}<td class="n">${L(p.x, 1)}</td><td class="n">${L(p.y, 1)}</td><td class="n">${f2(p.rotDeg)}°</td></tr>`).join('');
+      page(`${title} — coordinates`,
         `<p>Item centres (the middle of each object's area) measured from the canvas's top-left corner, x to the right and y down, in ${u}; the turn is clockwise from how the item lay in the inventory photo.</p>` +
-        `<table class="coords"><thead><tr><th>Order</th><th>#</th>${named ? '<th>Item</th>' : ''}<th>x</th><th>y</th><th>Turn</th></tr></thead><tbody>${rows}</tbody></table>`);
+        `<table class="coords"><thead><tr><th class="n">Order</th><th class="n">#</th>${named ? '<th>Item</th>' : ''}<th class="n">x</th><th class="n">y</th><th class="n">Turn</th></tr></thead><tbody>${rows}</tbody></table>`);
     }
   }
 
@@ -224,15 +228,19 @@ export function guideHTML(o) {
       page(`${title} — sheet ${sheetName(w.r, w.c)} of ${pages.cols}×${pages.rows} · x ${L(w.x0, 0)}–${L(w.x1, 0)}, y ${L(w.y0, 0)}–${L(w.y1, 0)} ${u}`,
         `<svg class="sheet" width="${f2(vw)}mm" height="${f2(vh)}mm" viewBox="${f2(w.x0)} ${f2(w.y0)} ${f2(vw)} ${f2(vh)}">` +
         `<rect x="0" y="0" width="${f2(o.W)}" height="${f2(o.H)}" class="canvas"/><g class="grid">${grid.join('')}</g>${shapes}${crop}</svg>` +
-        `<div class="foot">${rulerSVG(100)}<span>Sheet ${sheetName(w.r, w.c)}: this bar must measure 100 mm.</span></div>`, 'sheetpage');
+        `<div class="foot">${rulerSVG(100)}<span>Sheet ${sheetName(w.r, w.c)}: this bar must measure 100 mm.</span></div>`, 'fixed sheetpage');
     }
   }
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeXml(title)}</title><style>
-  @page { size: ${paper.w}mm ${paper.h}mm; margin: 0; }
+  @page { size: ${paper.w}mm ${paper.h}mm; margin: ${MARGIN}mm; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 10pt/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; }
-  .page { width: ${paper.w}mm; height: ${paper.h}mm; padding: ${MARGIN}mm; page-break-after: always; overflow: hidden; position: relative; }
+  .page { width: ${paper.w - 2 * MARGIN}mm; position: relative; break-after: page; }
+  .page.fixed { height: ${paper.h - 2 * MARGIN}mm; overflow: hidden; }
+  thead { display: table-header-group; }
+  tr, ol.steps li, .un { break-inside: avoid; }
+  h2 { break-after: avoid; }
   .cap { height: ${CAPTION}mm; font-size: 8pt; color: #555; }
   h1 { font-size: 16pt; margin: 0 0 3mm; } h2 { font-size: 12pt; margin: 5mm 0 2mm; }
   .pair { display: flex; gap: 5mm; justify-content: center; } figure { margin: 0; flex: 0 1 auto; text-align: center; } figure img { max-width: 100%; max-height: 92mm; border: 1px solid #ccc; }
@@ -241,7 +249,7 @@ export function guideHTML(o) {
   svg.map { display: block; margin: 0 auto; width: 100%; max-height: 62mm; }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   th { text-align: left; font-weight: 600; font-size: 8pt; color: #555; border-bottom: 1px solid #999; padding: 1mm; }
-  td { border-bottom: 1px solid #ddd; padding: 0.6mm 1mm; vertical-align: middle; } td.n { text-align: right; }
+  td { border-bottom: 1px solid #ddd; padding: 0.6mm 1mm; vertical-align: middle; } td.n, th.n { text-align: right; }
   .th { width: 9mm; height: 9mm; display: flex; align-items: center; justify-content: center; }
   .th img { max-width: 9mm; max-height: 9mm; }
   .unused { display: flex; flex-wrap: wrap; gap: 2mm 5mm; } .un { font-size: 8pt; display: inline-flex; align-items: center; gap: 1mm; }
@@ -263,8 +271,12 @@ export function guideHTML(o) {
   .sheet .lab circle { fill: #fff; fill-opacity: 0.85; stroke: #000; stroke-width: 0.2; }
   .sheet .lab text { text-anchor: middle; dominant-baseline: central; font-weight: 700; fill: #000; }
   .sheet .crop { fill: none; stroke: #c00; stroke-width: 0.3; }
-  .foot { position: absolute; left: ${MARGIN}mm; bottom: ${MARGIN - 2}mm; display: flex; align-items: center; gap: 4mm; font-size: 8pt; color: #555; }
+  .foot { position: absolute; left: 0; bottom: 0; display: flex; align-items: center; gap: 4mm; font-size: 8pt; color: #555; }
   .ruler text { font: 3px sans-serif; }
-  @media screen { body { background: #888; } .page { background: #fff; margin: 6mm auto; box-shadow: 0 1mm 4mm #0005; } }
+  @media screen {
+    body { background: #888; }
+    .page { box-sizing: content-box; padding: ${MARGIN}mm; background: #fff; margin: 6mm auto; box-shadow: 0 1mm 4mm #0005; min-height: ${paper.h - 2 * MARGIN}mm; }
+    .foot { left: ${MARGIN}mm; bottom: ${MARGIN}mm; }
+  }
 </style></head><body>${out.join('\n')}</body></html>`;
 }

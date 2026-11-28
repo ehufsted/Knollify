@@ -47,8 +47,16 @@ function job(msg) {
   return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); worker.postMessage({ ...msg, jobId: id }); });
 }
 
-/** Every usable item's inventory number (reading order, photo by photo): the one number it has everywhere. */
-export const invNumbers = () => inventoryNumbers(S.items, S.photos.map((p) => p.id));
+/**
+ * Every usable item's inventory number (reading order, photo by photo): the
+ * one number it has everywhere. With the guide's "Unused items" unticked and a
+ * layout made, only the placed items are numbered, so the app's views match
+ * the printout.
+ */
+export function invNumbers() {
+  const only = !S.settings.guideUnused && S.layout && S.layout.placements.length ? new Set(S.layout.placements.map((p) => p.id)) : null;
+  return inventoryNumbers(S.items, S.photos.map((p) => p.id), only);
+}
 
 /** '#12 blue button', '#12', or 'excluded' for an item. */
 export function itemLabel(it, nums = invNumbers()) {
