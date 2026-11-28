@@ -34,7 +34,7 @@ export const CANVAS_DEFAULTS = { widthMm: 600, heightMm: 400, bgHex: '#efece4', 
 export const SETTINGS_DEFAULTS = {
   rotation: 'knolled', snapDeg: 15, gapMm: 2, overhangPct: 0,
   matching: 'color', blend: 0.5, pipeline: 'greedyAnneal', effort: 'normal', seed: 1,
-  guideUnused: true,   // the guide shows (and numbers) the items a layout does not use
+  guideUnused: false,  // the guide shows (and numbers) the items a layout does not use
 };
 export const CALIB_DEFAULT = () => ({ method: 'scale', corners: null, sizeMm: { w: 500, h: 350 }, scale: { kind: 'width', dpi: 300, widthMm: 600 } });
 export const WB_DEFAULT = () => ({ mode: 'off', hex: '#808080' });

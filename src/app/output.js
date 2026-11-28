@@ -5,7 +5,7 @@ import { app, $, download, escapeHtml, canvasFromRGBA } from './state.js';
 import { itemCanvas, layoutCanvas } from './draw.js';
 import { preparedTarget } from './target.js';
 import { invNumbers } from './inventory.js';
-import { guideHTML, PAPERS, pageWindows, sheetRoom, outlinePath } from '../core/guide.js';
+import { guideHTML, PAPERS, pageWindows, sheetRoom, outlinePath, coordinatesCSV } from '../core/guide.js';
 import { itemOutline } from '../core/items.js';
 
 const S = app.state;
@@ -15,7 +15,7 @@ const hasLayout = () => !!(S.layout && S.layout.placements.length && !S.layout.r
 export function refresh() {
   const ok = hasLayout();
   $('gUnused').checked = S.settings.guideUnused;
-  for (const id of ['printGuide', 'exportPNG', 'exportSVG', 'exportJSON']) $(id).disabled = !ok;
+  for (const id of ['printGuide', 'exportPNG', 'exportSVG', 'exportCSV', 'exportJSON']) $(id).disabled = !ok;
   const paper = PAPERS[$('paper').value] || PAPERS.letter;
   const { pw, ph } = sheetRoom(paper);
   const n = pageWindows(S.canvas.widthMm, S.canvas.heightMm, pw, ph).windows.length;
@@ -89,7 +89,7 @@ function printGuide() {
     stats: { coverage: S.layout.snap ? S.layout.snap.coverage : 0, viewM: S.canvas.viewM },
     parts: {
       overview: $('gOverview').checked, layout: $('gLayout').checked, key: $('gKey').checked, inventory: !!inventory,
-      steps: $('gSteps').checked, coords: $('gCoords').checked, sheets: $('gSheets').checked,
+      coords: $('gCoords').checked, sheets: $('gSheets').checked,
     },
     inventory, fill,
   });
@@ -152,6 +152,10 @@ export function init() {
   $('exportPNG').addEventListener('click', exportPNG);
   $('exportSVG').addEventListener('click', exportSVG);
   $('exportJSON').addEventListener('click', exportJSON);
+  $('exportCSV').addEventListener('click', () => {
+    const names = Object.fromEntries(S.items.map((t) => [t.id, t.name]));
+    download(coordinatesCSV(S.layout.placements, Object.fromEntries(invNumbers()), names, S.units), `${fileStem()}.coordinates.csv`, 'text/csv');
+  });
   $('paper').addEventListener('change', refresh);
   $('gUnused').addEventListener('change', () => {
     S.settings.guideUnused = $('gUnused').checked;

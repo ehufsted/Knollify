@@ -4,7 +4,7 @@
 //   overview    the layout and the target, canvas size, stats, and a map of
 //               the sheets
 //   layout      the whole layout on one page, every item outlined and numbered
-//   key         every placed item by number: picture, name, size, turn, step;
+//   key         every placed item by number: picture, name, size, turn;
 //               then the unused items
 //   inventory   each inventory photo with every item outlined and labelled with
 //               its number, to find the objects by (unused ones dashed)
@@ -12,9 +12,7 @@
 // ONE NUMBER PER OBJECT. Every page labels an object with its INVENTORY
 // number (core/items.js's inventoryNumbers: reading order in the inventory
 // photos), so a number read off a sheet is found in the photo by reading it
-// like a page. Copies of an item share its number. The build order is separate:
-// the steps list inventory numbers in the order to place them.
-//   steps       the build order, centre outward, a few items per step
+// like a page. Copies of an item share its number.
 //   coords      each item's centre (from the canvas's top-left) and turn, for
 //               measuring instead of using the sheets
 //   sheets      the canvas at 1:1, split into pages that overlap by OVERLAP mm.
@@ -27,7 +25,7 @@
 //
 // TWO KINDS OF PAGE. Diagrams (overview, one-page layout, inventory photos,
 // sheets) are FIXED: exactly one sheet of paper each, laid out to fit it.
-// Lists (key, build steps, coordinates) FLOW: they run onto as many sheets as
+// Lists (key, coordinates) FLOW: they run onto as many sheets as
 // they need, a table's header repeating on each, and no row split across two.
 // The paper margin is the @page margin, so a flowing list keeps it on every
 // sheet it runs onto. DOM-free: the
@@ -44,7 +42,6 @@ const MARGIN = 9;       // mm, all round
 const CAPTION = 8;      // mm at the top of a page for its caption
 const FOOT = 13;        // mm at the bottom of a sheet for the test bar
 export const OVERLAP = 12;
-const STEP_SIZE = 6;    // items per build step
 
 /** How a w × h canvas splits onto pages with pw × ph of room: {cols, rows, windows}. */
 export function pageWindows(w, h, pw, ph) {
@@ -67,12 +64,25 @@ export function sheetRoom(paper) {
   return { pw: paper.w - 2 * MARGIN, ph: paper.h - 2 * MARGIN - CAPTION - FOOT };
 }
 
-/** Build order: centre outward. Returns placements with `seq` (1, 2, ...) and `step`, in that order. */
-export function buildOrder(placements, W, H) {
-  const cx = W / 2, cy = H / 2;
-  return placements.slice()
-    .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy) || a.n - b.n)
-    .map((p, i) => ({ ...p, seq: i + 1, step: Math.floor(i / STEP_SIZE) + 1 }));
+/** Placements with their inventory numbers (`num`), in number order (copies by copy). */
+export function byNumber(placements, numbers) {
+  return placements.map((p, i) => ({ ...p, num: numbers && numbers[p.id] ? numbers[p.id] : i + 1 }))
+    .sort((a, b) => a.num - b.num || (a.copy || 0) - (b.copy || 0));
+}
+
+/**
+ * The coordinate table as CSV: one row per placed object, in number order.
+ * x, y: the item's centre from the canvas's top-left corner; turn: clockwise
+ * degrees from how it lay in the inventory photo.
+ */
+export function coordinatesCSV(placements, numbers, names, units = 'mm') {
+  const u = units === 'in' ? 'in' : 'mm';
+  const q = (v) => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  const lines = [`number,name,copy,x (${u}),y (${u}),turn (degrees)`];
+  for (const p of byNumber(placements, numbers)) {
+    lines.push([p.num, q(names[p.id] || ''), (p.copy || 0) + 1, lenNum(p.x, u, u === 'in' ? 3 : 1), lenNum(p.y, u, u === 'in' ? 3 : 1), p.rotDeg.toFixed(2)].join(','));
+  }
+  return lines.join('\r\n') + '\r\n';
 }
 
 export const escapeXml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -92,25 +102,22 @@ export function outlinePath(loops) {
  *   unused: [{num, name, thumb, lenMm, widMm}]
  *   previewURL, targetURL; stats: {rmsDE, coverage, viewM}
  *   inventory: {photos: [{name, url, W, H}] (mm), items: [{id, num, name, photo (index), x, y (centroid, photo mm), outline}]}
- *   parts: {overview, layout, key, inventory, steps, coords, sheets} booleans
+ *   parts: {overview, layout, key, inventory, coords, sheets} booleans
  *   fill: true = item photos on the sheets and the one-page layout
  */
 export function guideHTML(o) {
   const paper = PAPERS[o.paper] || PAPERS.letter;
   const u = o.units === 'in' ? 'in' : 'mm';
   const L = (mm, dp) => lenNum(mm, u, dp);
-  const parts = { overview: true, layout: true, key: true, inventory: true, steps: true, coords: true, sheets: true, ...(o.parts || {}) };
-  const order = buildOrder(o.placements, o.W, o.H);
-  for (const p of order) p.num = o.numbers && o.numbers[p.id] ? o.numbers[p.id] : p.seq;
+  const parts = { overview: true, layout: true, key: false, inventory: true, coords: false, sheets: true, ...(o.parts || {}) };
+  const order = byNumber(o.placements, o.numbers);
   const named = Object.values(o.items).some((it) => it.name);   // the Item column only when something has a name
-  const label = (p) => `#${p.num}${o.items[p.id].name ? ` ${escapeXml(o.items[p.id].name)}` : ''}`;
   const { pw, ph } = sheetRoom(paper);
   const pages = pageWindows(o.W, o.H, pw, ph);
   const out = [];
   /** A page: `fixed` = exactly one sheet of paper; otherwise it flows onto as many as it needs. */
   const page = (caption, body, cls = '') => out.push(`<section class="page ${cls}"><div class="cap">${escapeXml(caption)}</div><div class="body">${body}</div></section>`);
   const title = o.title || 'Knollify build guide';
-  const steps = order.length ? order[order.length - 1].step : 0;
   const fullH = paper.h - 2 * MARGIN - CAPTION - 9;   // room for a one-page diagram under a heading line
 
   // each item's picture once, shared by every diagram through <use>
@@ -134,7 +141,7 @@ export function guideHTML(o) {
     page(`${title} — overview`, [
       `<h1>${escapeXml(title)}</h1>`,
       `<p>Canvas ${lenText(o.W, u, u === 'in' ? 2 : 0)} × ${lenText(o.H, u, u === 'in' ? 2 : 0)}, canvas color <span class="sw" style="background:${o.bgHex}"></span> ${o.bgHex}. ` +
-        `${order.length} items placed${o.unused && o.unused.length ? `, ${o.unused.length} unused` : ''}, in ${steps} steps; ` +
+        `${order.length} items placed${o.unused && o.unused.length ? `, ${o.unused.length} unused` : ''}; ` +
         `${o.stats ? `they cover ${Math.round(100 * o.stats.coverage)}% of the canvas. Designed to be seen from about ${o.stats.viewM} m.` : ''}</p>`,
       '<div class="pair">',
       o.previewURL ? `<figure><img src="${o.previewURL}" alt="layout"><figcaption>The layout</figcaption></figure>` : '',
@@ -145,8 +152,8 @@ export function guideHTML(o) {
         'trim one, lay it over the other so the faint grid lines meet, and tape.</p>' +
         `<svg class="map" viewBox="${-o.W * 0.02} ${-o.H * 0.02} ${o.W * 1.04} ${o.H * 1.04}"><rect width="${o.W}" height="${o.H}" fill="${o.bgHex}" stroke="#000" stroke-width="${f2(o.W / 250)}"/>${map}</svg>` : '',
       '<h2>How to build</h2><ol><li>Tape the sheets together and lay them on your surface (or mark the canvas with the coordinate table).</li>' +
-        '<li>Follow the steps, centre outward: each item has a number on the sheet and in the key.</li>' +
-        '<li>Match each item to its outline; the key shows it turned the way it goes.</li><li>Slide the sheets out, or leave them under if the canvas is the paper.</li></ol>',
+        '<li>Each outline on the sheets has a number; find the object with that number in the inventory photos.</li>' +
+        '<li>Lay it on its outline, turned to match. Working from the centre outward leaves room for your hands.</li><li>Slide the sheets out, or leave them under if the canvas is the paper.</li></ol>',
     ].join(''), 'fixed');
   }
 
@@ -161,16 +168,15 @@ export function guideHTML(o) {
 
   if (parts.key) {
     const anyCopy = order.some((p) => p.copy);
-    const byNum = order.slice().sort((a, b) => a.num - b.num || a.copy - b.copy);
-    const rows = byNum.map((p) => {
+    const rows = order.map((p) => {
       const it = o.items[p.id];
       return `<tr><td class="n">${p.num}</td><td><div class="th"><img src="${it.thumb}" style="transform:rotate(${f2(p.rotDeg)}deg)" alt=""></div></td>` +
         `${named || p.copy ? `<td>${escapeXml(it.name)}${p.copy ? ` (copy ${p.copy + 1})` : ''}</td>` : ''}<td class="n">${L(it.lenMm, 1)} × ${L(it.widMm, 1)}</td>` +
-        `<td class="n">${Math.round(p.rotDeg)}°</td><td class="n">${p.step}</td></tr>`;
+        `<td class="n">${Math.round(p.rotDeg)}°</td></tr>`;
     });
     const unused = (o.unused || []).map((t) => `<span class="un"><img src="${t.thumb}" alt=""> ${t.num ? `#${t.num} ` : ''}${escapeXml(t.name)}</span>`).join('');
     page(`${title} — item key`,
-      `<table class="key"><thead><tr><th class="n">#</th><th>As placed</th>${named || anyCopy ? '<th>Item</th>' : ''}<th class="n">Size (${u})</th><th class="n">Turn</th><th class="n">Step</th></tr></thead><tbody>${rows.join('')}</tbody></table>` +
+      `<table class="key"><thead><tr><th class="n">#</th><th>As placed</th>${named || anyCopy ? '<th>Item</th>' : ''}<th class="n">Size (${u})</th><th class="n">Turn</th></tr></thead><tbody>${rows.join('')}</tbody></table>` +
       (unused ? `<h2>Not used (${o.unused.length})</h2><div class="unused">${unused}</div>` : ''));
   }
 
@@ -194,21 +200,12 @@ export function guideHTML(o) {
     });
   }
 
-  if (parts.steps && order.length) {
-    const list = [];
-    for (let s = 1; s <= steps; s++) {
-      const its = order.filter((p) => p.step === s);
-      list.push(`<li><b>Step ${s}</b>: ${its.map(label).join(', ')}</li>`);
-    }
-    page(`${title} — build steps`, `<h2>Build steps (centre outward)</h2><ol class="steps">${list.join('')}</ol>`);
-  }
-
   if (parts.coords && order.length) {
     {
-      const rows = order.map((p) => `<tr><td class="n">${p.seq}</td><td class="n">${p.num}</td>${named ? `<td>${escapeXml(o.items[p.id].name)}</td>` : ''}<td class="n">${L(p.x, 1)}</td><td class="n">${L(p.y, 1)}</td><td class="n">${f2(p.rotDeg)}°</td></tr>`).join('');
+      const rows = order.map((p) => `<tr><td class="n">${p.num}</td>${named ? `<td>${escapeXml(o.items[p.id].name)}</td>` : ''}<td class="n">${L(p.x, 1)}</td><td class="n">${L(p.y, 1)}</td><td class="n">${f2(p.rotDeg)}°</td></tr>`).join('');
       page(`${title} — coordinates`,
         `<p>Item centres (the middle of each object's area) measured from the canvas's top-left corner, x to the right and y down, in ${u}; the turn is clockwise from how the item lay in the inventory photo.</p>` +
-        `<table class="coords"><thead><tr><th class="n">Order</th><th class="n">#</th>${named ? '<th>Item</th>' : ''}<th class="n">x</th><th class="n">y</th><th class="n">Turn</th></tr></thead><tbody>${rows}</tbody></table>`);
+        `<table class="coords"><thead><tr><th class="n">#</th>${named ? '<th>Item</th>' : ''}<th class="n">x</th><th class="n">y</th><th class="n">Turn</th></tr></thead><tbody>${rows}</tbody></table>`);
     }
   }
 
@@ -239,7 +236,7 @@ export function guideHTML(o) {
   .page { width: ${paper.w - 2 * MARGIN}mm; position: relative; break-after: page; }
   .page.fixed { height: ${paper.h - 2 * MARGIN}mm; overflow: hidden; }
   thead { display: table-header-group; }
-  tr, ol.steps li, .un { break-inside: avoid; }
+  tr, .un { break-inside: avoid; }
   h2 { break-after: avoid; }
   .cap { height: ${CAPTION}mm; font-size: 8pt; color: #555; }
   h1 { font-size: 16pt; margin: 0 0 3mm; } h2 { font-size: 12pt; margin: 5mm 0 2mm; }
@@ -254,7 +251,6 @@ export function guideHTML(o) {
   .th img { max-width: 9mm; max-height: 9mm; }
   .unused { display: flex; flex-wrap: wrap; gap: 2mm 5mm; } .un { font-size: 8pt; display: inline-flex; align-items: center; gap: 1mm; }
   .un img { max-width: 7mm; max-height: 7mm; }
-  ol.steps li { margin: 1mm 0; }
   .sheet, svg.whole { display: block; }
   svg.whole { margin: 0 auto; overflow: visible; }
   svg.whole .canvas { stroke: #000; stroke-width: calc(0.4px / var(--k, 1)); }

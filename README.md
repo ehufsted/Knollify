@@ -27,8 +27,8 @@ picture: a printable, true-size build guide.
 - **Build it:** a printable guide (save it as PDF from the print dialog): an
   overview with a sheet map, the whole layout numbered on one page, an item key
   with every object turned as placed, the inventory photos with every object
-  outlined and numbered (to find each one), build steps from the centre out, a
-  coordinate table, and 1:1 sheets tiled over Letter or A4 with outlines,
+  outlined and numbered (to find each one), a coordinate table (also as CSV),
+  and 1:1 sheets tiled over Letter or A4 with outlines,
   numbers, an alignment grid, crop marks and a 100 mm test bar on every sheet.
   Also PNG, true-size SVG and layout JSON. Every object has one number
   everywhere, its inventory number: the objects in the inventory photos counted

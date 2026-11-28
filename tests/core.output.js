@@ -5,7 +5,7 @@ import { section, check, num, makeRGBA, synthItems } from './runner.js';
 import { cropWindow, renderTarget, suggestSize, coverage } from '../src/core/target.js';
 import { suggestCanvasColor } from '../src/core/background.js';
 import { projectJSON, parseProject } from '../src/core/project.js';
-import { pageWindows, buildOrder, guideHTML, sheetRoom, PAPERS, OVERLAP } from '../src/core/guide.js';
+import { pageWindows, coordinatesCSV, guideHTML, sheetRoom, PAPERS, OVERLAP } from '../src/core/guide.js';
 import { processPhoto } from '../src/photo.js';
 import { synthPhoto } from '../src/core/synth.js';
 import { encodeRLE } from '../src/core/raster.js';
@@ -67,8 +67,9 @@ export function run() {
     `${pages.cols}×${pages.rows} sheets, overlap ${num(ov, 1)} mm`);
   const { items } = synthItems();
   const pl = items.slice(0, 9).map((it, n) => ({ n, id: it.id, copy: 0, x: 40 + 70 * (n % 3), y: 40 + 70 * Math.floor(n / 3), rotDeg: 15 * n }));
-  const ord = buildOrder(pl, 220, 220);
-  check('build order runs centre outward, numbered from 1', ord[0].x === 110 && ord[0].y === 110 && ord.map((p) => p.seq).join() === '1,2,3,4,5,6,7,8,9');
+  const csv = coordinatesCSV(pl, Object.fromEntries(pl.map((p, i) => [p.id, 9 - i])), { [pl[8].id]: 'a "quoted", name' }, 'mm').trim().split('\r\n');
+  check('the coordinates CSV has a header and one row per object, in number order, names quoted',
+    csv.length === 10 && csv[1] === `1,"a ""quoted"", name",1,${pl[8].x.toFixed(1)},${pl[8].y.toFixed(1)},${pl[8].rotDeg.toFixed(2)}` && csv[9].startsWith('9,'), csv[1]);
   const info = Object.fromEntries(items.slice(0, 9).map((it) => [it.id, { name: it.name, lenMm: it.lenMm, widMm: it.widMm, areaMm2: it.areaMm2, outline: itemOutline(it), thumb: 'data:image/png;base64,', img: { url: '', x: 0, y: 0, w: 1, h: 1 } }]));
   const html = guideHTML({ W: 220, H: 220, units: 'mm', paper: 'a4', placements: pl, items: info, unused: [], bgHex: '#ffffff' });
   const sheets = (html.match(/class="page fixed sheetpage"/g) || []).length;
@@ -90,7 +91,7 @@ export function run() {
     items: items.slice(0, 12).map((it, i) => ({ id: it.id, num: numbers[it.id], name: it.name, photo: 0, x: 20 + 20 * i, y: 50, outline: itemOutline(it) })),
   };
   const h2 = guideHTML({ W: 220, H: 220, units: 'mm', paper: 'a4', placements: pl, items: info, unused: [], bgHex: '#ffffff', inventory: inv, numbers,
-    parts: { overview: false, key: false, steps: false, coords: false, sheets: false, layout: true, inventory: true } });
+    parts: { overview: false, key: false, coords: false, sheets: false, layout: true, inventory: true } });
   const invPage = h2.slice(h2.indexOf('invpage'));
   const labelled = [...invPage.matchAll(/class="ilab"[^>]*>(\d+)</g)].map((m) => m[1]).sort((a, b) => a - b).join();
   const onLayout = [...h2.slice(0, h2.indexOf('invpage')).matchAll(/<text [^>]*>(\d+)</g)].map((m) => m[1]).sort((a, b) => a - b).join();
