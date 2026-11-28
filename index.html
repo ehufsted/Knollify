@@ -135,6 +135,11 @@
   .icard .fl { color: var(--warn); }
   .chip { display: inline-block; padding: 0 5px; border-radius: 8px; background: #ffffff1a; margin-right: 3px; }
 
+  .tray { display: flex; flex-wrap: wrap; gap: 4px; max-height: 210px; overflow-y: auto; margin-top: 4px; }
+  .trayitem { position: relative; width: 52px; height: 52px; padding: 2px; display: flex; align-items: center; justify-content: center;
+    background: repeating-conic-gradient(#3a3a40 0% 25%, #333338 0% 50%) 50% / 10px 10px; }
+  .trayitem.on { outline: 2px solid var(--sel); }
+  .trayitem span { position: absolute; right: 2px; bottom: 1px; font-size: 10px; background: #000b; color: #fff; padding: 0 3px; border-radius: 3px; }
   .progress { height: 6px; background: #ffffff18; border-radius: 3px; overflow: hidden; margin: 6px 0 2px; }
   .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
   .banner { background: #e3982022; border: 1px solid var(--warn); color: var(--text); padding: 5px 8px; border-radius: 5px; margin: 6px 0; font-size: 12px; }
@@ -289,6 +294,10 @@
             <button data-m="blend" aria-pressed="false" title="tone plus some color">Blend</button>
           </div></div>
         <div class="row" id="blendRow" hidden><label for="blend">Color weight</label><input type="range" id="blend" min="0" max="1" step="0.05" value="0.5"><span class="val" id="blendVal"></span></div>
+        <div class="row" title="remap the picture's tones (and colors) onto what your objects and the canvas can actually show, keeping light-to-dark order">
+          <label for="fitMode">Fit to objects</label>
+          <select id="fitMode"><option value="off">Off</option><option value="tone">Tones</option><option value="color">Tones and colors</option></select></div>
+        <div class="row" id="fitRow"><label for="fitS">Fit strength</label><input type="range" id="fitS" min="0" max="1" step="0.05" value="1"><span class="val" id="fitSVal"></span></div>
         <div class="row"><label for="adjB">Brightness</label><input type="range" id="adjB" min="0.3" max="2.5" step="0.05" value="1"><span class="val" id="adjBVal"></span></div>
         <div class="row"><label for="adjC">Contrast</label><input type="range" id="adjC" min="0" max="2.5" step="0.05" value="1"><span class="val" id="adjCVal"></span></div>
         <div class="row"><label for="adjS">Saturation</label><input type="range" id="adjS" min="0" max="2.5" step="0.05" value="1"><span class="val" id="adjSVal"></span></div>
@@ -322,6 +331,20 @@
         <div class="progress"><div id="progBar"></div></div>
         <p class="note" id="solveNote"></p>
         <div class="banner" id="staleBanner" hidden>The inventory, target or settings changed since this layout was made. Arrange again, or Refine it.</div>
+        <div class="group" id="editBox" hidden>
+          <h3>Edit by hand</h3>
+          <div class="buttons">
+            <button class="mini" id="editTurnL" title="turn the selected item back (Shift+R)">↺ Turn</button>
+            <button class="mini" id="editTurnR" title="turn the selected item (R)">↻ Turn</button>
+            <button class="mini" id="editLock" title="Arrange and Refine leave locked items where they are (L)">Lock</button>
+            <button class="mini" id="editTray" title="take the selected item off the canvas (Delete)">To tray</button>
+            <button class="mini" id="editUndo" title="Ctrl+Z">Undo</button>
+            <button class="mini" id="editRedo" title="Ctrl+Y">Redo</button>
+          </div>
+          <p class="note" id="editNote"></p>
+          <p class="note" id="trayTitle" hidden></p>
+          <div class="tray" id="tray"></div>
+        </div>
       </div>
     </details>
 

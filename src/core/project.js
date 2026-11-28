@@ -3,10 +3,10 @@
 //   { app: 'Knollify', version, savedAt, name, units,
 //     photos: [{ id, name, src, calib, seg, wb }],
 //     items:  [{ id, photoId, name, qty, excluded, x0, y0, w, h, mask }],
-//     target: { src, crop, adjust } ,
+//     target: { src, crop, adjust, fit },
 //     canvas: { widthMm, heightMm, bgHex, viewM },
 //     settings: { rotation, snapDeg, gapMm, overhangPct, matching, blend, pipeline, effort, seed, guideUnused },
-//     layout: { placements: [{ id, copy, x, y, rotDeg }], rmsDE, coverage, seed, pipeline } | null }
+//     layout: { placements: [{ id, copy, x, y, rotDeg, locked }], rmsDE, coverage, seed, pipeline } | null }
 //
 // src is { kind: 'file', name, dataURL } (the ORIGINAL file's bytes, never
 // re-encoded pixels, so reopening rectifies exactly the same photo) or
@@ -25,6 +25,7 @@
 import { normalizeHex } from './color.js';
 import { SEG_DEFAULTS } from './segment.js';
 import { ADJUST_DEFAULTS, CROP_DEFAULT } from './target.js';
+import { FIT_DEFAULT } from './fit.js';
 
 export const PROJECT_VERSION = 1;
 export const APP = 'Knollify';
@@ -124,6 +125,11 @@ export function parseProject(json) {
       saturation: num(ad.saturation, ADJUST_DEFAULTS.saturation, 'saturation'),
       blurMm: num(ad.blurMm, ADJUST_DEFAULTS.blurMm, 'blur'),
     },
+    // absent in projects saved before the fit existed: those open with it off, as they were made
+    fit: {
+      mode: ['off', 'tone', 'color'].includes((tg.fit || {}).mode) ? tg.fit.mode : tg.fit ? FIT_DEFAULT.mode : 'off',
+      strength: num((tg.fit || {}).strength, FIT_DEFAULT.strength, 'fit strength', (x) => x >= 0 && x <= 1),
+    },
   };
   if (tg.src && !target.src) problems.push('target image: unusable, none loaded');
 
@@ -153,7 +159,7 @@ export function parseProject(json) {
   if (o.layout && Array.isArray(o.layout.placements)) {
     const pl = o.layout.placements.filter((p) => p && ids.has(p.id) && [p.x, p.y, p.rotDeg].every(isFinite));
     if (pl.length !== o.layout.placements.length) problems.push(`layout: ${o.layout.placements.length - pl.length} placements refer to missing items and were dropped`);
-    layout = { placements: pl.map((p) => ({ id: p.id, copy: Number.isInteger(p.copy) ? p.copy : 0, x: +p.x, y: +p.y, rotDeg: +p.rotDeg })), seed: settings.seed };
+    layout = { placements: pl.map((p) => ({ id: p.id, copy: Number.isInteger(p.copy) ? p.copy : 0, x: +p.x, y: +p.y, rotDeg: +p.rotDeg, locked: p.locked === true })), seed: settings.seed };
   }
 
   return {

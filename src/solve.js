@@ -105,27 +105,29 @@ export function createRun(input, stages, seed, start = null) {
         ...stageInfo(),
       };
     },
-    /** What the finished run sends back besides the layout: the coarse views and the error map. */
-    extras() {
-      const { w, h } = P.vm;
-      const toRGBA = (lin) => {
-        const out = new Uint8ClampedArray(w * h * 4);
-        for (let p = 0; p < w * h; p++) {
-          for (let c = 0; c < 3; c++) out[4 * p + c] = Math.round(255 * toEncoded(lin[3 * p + c]));
-          out[4 * p + 3] = 255;
-        }
-        return out;
-      };
-      // the coarse target back to linear from its OKLab (the scorer keeps it that way)
-      const TL = P.scorer.targetLab[0], tl = new Float32Array(3 * w * h);
-      for (let p = 0; p < w * h; p++) tl.set(oklabToRgb([TL[3 * p], TL[3 * p + 1], TL[3 * p + 2]]), 3 * p);
-      return {
-        w, h, mmPerPx: P.vm.mmPerPx, sigmaCmm: P.vm.sigmaCmm,
-        render: toRGBA(P.scorer.blurred[0]),
-        target: toRGBA(tl),
-        err: P.scorer.errMap(),
-        reports,
-      };
-    },
+    extras: () => extrasOf(P, reports),
+  };
+}
+
+/** What a finished run sends back besides the layout: the coarse views and the error map. Also used after hand edits. */
+export function extrasOf(P, reports = {}) {
+  const { w, h } = P.vm;
+  const toRGBA = (lin) => {
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let p = 0; p < w * h; p++) {
+      for (let c = 0; c < 3; c++) out[4 * p + c] = Math.round(255 * toEncoded(lin[3 * p + c]));
+      out[4 * p + 3] = 255;
+    }
+    return out;
+  };
+  // the coarse target back to linear from its OKLab (the scorer keeps it that way)
+  const TL = P.scorer.targetLab[0], tl = new Float32Array(3 * w * h);
+  for (let p = 0; p < w * h; p++) tl.set(oklabToRgb([TL[3 * p], TL[3 * p + 1], TL[3 * p + 2]]), 3 * p);
+  return {
+    w, h, mmPerPx: P.vm.mmPerPx, sigmaCmm: P.vm.sigmaCmm,
+    render: toRGBA(P.scorer.blurred[0]),
+    target: toRGBA(tl),
+    err: P.scorer.errMap(),
+    reports,
   };
 }

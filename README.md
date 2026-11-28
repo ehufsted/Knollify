@@ -16,12 +16,21 @@ picture: a printable, true-size build guide.
   saturation and a simplifying blur. Match on tone (light and dark), color, or a
   blend. A fit check says how much of the canvas your items can cover and
   suggests a size; *Suggest* picks the canvas color that helps most, since bare
-  canvas shows between the objects.
+  canvas shows between the objects. *Fit to objects* (on by default) stretches
+  a flat, pale or murky picture onto the range of tones your objects and canvas
+  can actually show, in a straight line so nothing posterizes; a picture that
+  already spans that range is left alone. *Tones and colors* also tones down
+  saturation the objects cannot reach.
 - **Arrange:** each object is used once, never overlapping, at least the minimum
   gap from its neighbours, turned **knolled** (its long side along x or y, the
   default), in fixed steps, or freely. Greedy placement, then simulated annealing;
   the layout improves on screen and Stop keeps the best so far. Same settings and
   seed, same layout.
+- **Edit by hand** in the Layout view: drag to move (blocked where it would
+  clash), R to turn, L to lock, Delete to send an item to the tray of unused
+  ones, then click one in the tray and click the canvas to place it; undo and
+  redo. Edits obey the same gap and edge rules as the solver, and the score
+  updates as you go. *Arrange* and *Refine* leave locked items where they are.
 - **See it:** side by side with the target, overlaid, or wiped; *Squint* blurs it
   as the eye does from the viewing distance; *Difference* shows where it misses.
 - **Build it:** a printable guide (save it as PDF from the print dialog): an

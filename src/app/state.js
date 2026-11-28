@@ -8,6 +8,7 @@
 
 import { CANVAS_DEFAULTS, SETTINGS_DEFAULTS } from '../core/project.js';
 import { ADJUST_DEFAULTS, CROP_DEFAULT } from '../core/target.js';
+import { FIT_DEFAULT } from '../core/fit.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -19,7 +20,7 @@ export const app = {
     activePhoto: null,
     items: [],          // core/items.js items, in photo order
     selection: new Set(),
-    target: { src: null, name: '', rgba: null, crop: { ...CROP_DEFAULT }, adjust: { ...ADJUST_DEFAULTS } },
+    target: { src: null, name: '', rgba: null, crop: { ...CROP_DEFAULT }, adjust: { ...ADJUST_DEFAULTS }, fit: { ...FIT_DEFAULT } },
     canvas: { ...CANVAS_DEFAULTS },
     settings: { ...SETTINGS_DEFAULTS },
     layout: null,       // {placements, snap, extras, stale, made: {...settings}} once arranged

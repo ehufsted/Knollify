@@ -15,6 +15,9 @@
 //
 // Per (item, turn) the footprint and the stamps are built on first use and
 // cached; copies of an item share them.
+//
+// LOCKED instances (P.locked, set by the person in the Layout view) keep their
+// pose: solvers neither move nor remove them, and work around them.
 
 import { createScorer, viewModel, matchWeights, itemLevel } from './core/score.js';
 import { createOccupancy, itemField, footprint, CELL } from './core/collide.js';
@@ -57,6 +60,7 @@ export function buildProblem(input) {
   const P = {
     vm, scorer, occ, step, nTurns, gap, canvas, prep, inst, overhang,
     poses: inst.map(() => null),
+    locked: new Set(),
     W: canvas.W, H: canvas.H,
     // working-resolution claim counts: how many instances' footprints cover each working pixel (for sampling free space)
     claim: new Uint16Array(vm.w * vm.h),
@@ -202,6 +206,10 @@ export function buildProblem(input) {
     poses.forEach((pose, n) => { if (pose) P.set(n, pose); });
   };
 
+  /** Instance n's turn in degrees (as placed, or at turn k). */
+  P.degOf = (n, k) => poseDeg(prep[inst[n].i].item, k, step);
+  P.layoutDeg = (n) => P.degOf(n, P.poses[n].k);
+
   /** A pose's anchor from a canvas point in mm. */
   P.anchor = (x, y, k) => ({ k, ax: Math.round(x / CELL), ay: Math.round(y / CELL) });
 
@@ -211,7 +219,7 @@ export function buildProblem(input) {
     P.poses.forEach((pose, n) => {
       if (!pose) return;
       const it = prep[inst[n].i].item;
-      out.push({ n, item: inst[n].i, id: it.id, copy: inst[n].copy, k: pose.k, x: pose.ax * CELL, y: pose.ay * CELL, rotDeg: poseDeg(it, pose.k, step) });
+      out.push({ n, item: inst[n].i, id: it.id, copy: inst[n].copy, k: pose.k, x: pose.ax * CELL, y: pose.ay * CELL, rotDeg: poseDeg(it, pose.k, step), locked: P.locked.has(n) });
     });
     return out;
   };
@@ -222,12 +230,14 @@ export function buildProblem(input) {
 /**
  * Load placements (from a previous run or a project) into a fresh problem:
  * each is matched to an unused instance of its item (by id) and kept only if it
- * is legal where it is; the rest are reported.
+ * is legal where it is; the rest are reported. Locked ones go first, so the
+ * others give way to them, and stay locked.
  */
 export function loadPlacements(P, placements) {
   const dropped = [];
   const taken = new Set();
-  for (const pl of placements) {
+  const ordered = [...placements.filter((p) => p.locked), ...placements.filter((p) => !p.locked)];
+  for (const pl of ordered) {
     const free = (s, j) => !taken.has(j) && P.prep[s.i].item.id === pl.id;
     let n = P.inst.findIndex((s, j) => free(s, j) && s.copy === (pl.copy || 0));
     if (n < 0) n = P.inst.findIndex(free);
@@ -239,6 +249,7 @@ export function loadPlacements(P, placements) {
     if (!P.legal(n, pose)) { dropped.push(pl); continue; }
     taken.add(n);
     P.set(n, pose);
+    if (pl.locked) P.locked.add(n);
   }
   return dropped;
 }

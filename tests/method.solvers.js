@@ -59,6 +59,19 @@ export function run() {
   check('a layout reloaded under a larger gap comes back legal', !vr.pairs.length && !vr.offCanvas.length,
     `${rf.dropped.length} of ${start.length} placements did not fit the 6 mm gap at load; ${rf.snapshot().used} placed after; least gap ${num(vr.minGap, 3)} mm`);
 
+  // locks: Refine (and a fresh Arrange that starts from the locked ones) never moves them
+  const locked = sa.placements.slice(0, 4).map((p) => ({ id: p.id, copy: p.copy, x: p.x, y: p.y, rotDeg: p.rotDeg, locked: true }));
+  const rest = sa.placements.slice(4).map((p) => ({ id: p.id, copy: p.copy, x: p.x, y: p.y, rotDeg: p.rotDeg }));
+  const at = (snap, l) => snap.placements.find((p) => p.id === l.id && p.copy === l.copy);
+  const kept = (snap) => locked.every((l) => { const p = at(snap, l); return p && p.locked && p.x === l.x && p.y === l.y && Math.abs(p.rotDeg - l.rotDeg) < 1e-6; });
+  const lr = createRun(baseInput(items), refineStages({ moves: 3000, tries: 30 }), 6, [...locked, ...rest]);
+  lr.step();
+  const lf = createRun(baseInput(items), PIPELINES.greedyAnneal.stages({ moves: 3000, tries: 30 }), 7, locked);
+  lf.step();
+  const vl = legalOf(lr);
+  check('locked items stay exactly where they were, through Refine and through a fresh Arrange', kept(lr.snapshot()) && kept(lf.snapshot()) && !vl.pairs.length,
+    `${locked.length} locked; refined layout ${lr.snapshot().used} items, fresh ${lf.snapshot().used} items`);
+
   // stop keeps a legal layout
   const st = createRun(baseInput(items), PIPELINES.greedyAnneal.stages({ moves: 50000, tries: 30 }), 1);
   st.step(150);

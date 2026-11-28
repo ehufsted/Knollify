@@ -7,6 +7,7 @@ import * as segmentT from './core.segment.js';
 import * as engine from './core.engine.js';
 import * as solvers from './method.solvers.js';
 import * as output from './core.output.js';
+import * as fit from './core.fit.js';
 
 export const SECTIONS = [
   ['core.calibrate', calibrate],
@@ -14,6 +15,7 @@ export const SECTIONS = [
   ['core.engine', engine],
   ['method.solvers', solvers],
   ['core.output', output],
+  ['core.fit', fit],
 ];
 
 /** Headless: run every section (or those named) synchronously. */

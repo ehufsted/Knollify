@@ -11,6 +11,8 @@
 //   add      an unused item at a position where its color would help
 //   remove   a placed item goes back to the tray
 //
+// Items the person locked are left exactly where they are.
+//
 // SCHEDULE. T falls geometrically from T0 to T0/1000 over a fixed number of
 // moves (not a time budget, so the same seed gives the same layout on any
 // machine). T0 is the median worsening of 200 trial moves at the start, so a
@@ -29,7 +31,8 @@ export const anneal = {
   start(P, rand, params = {}) {
     const iters = Math.max(100, params.moves || 20000);
     const gauss = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
-    const placed = () => { const a = []; P.poses.forEach((p, n) => { if (p) a.push(n); }); return a; };
+    // locked instances are never moved, turned, swapped, replaced or removed
+    const placed = () => { const a = []; P.poses.forEach((p, n) => { if (p && !P.locked.has(n)) a.push(n); }); return a; };
     const unused = () => { const a = []; P.poses.forEach((p, n) => { if (!p) a.push(n); }); return a; };
     const pick = (a) => a[Math.floor(rand() * a.length)];
 

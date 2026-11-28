@@ -15,6 +15,7 @@ import * as output from './app/output.js';
 import { projectJSON, parseProject, EXT, CANVAS_DEFAULTS, SETTINGS_DEFAULTS } from './core/project.js';
 import { encodeRLE } from './core/raster.js';
 import { ADJUST_DEFAULTS, CROP_DEFAULT } from './core/target.js';
+import { FIT_DEFAULT } from './core/fit.js';
 
 const S = app.state;
 
@@ -52,6 +53,8 @@ Object.assign(app.on, {
   layoutStale: () => { arrange.layoutStale(); output.refresh(); },
   refreshTarget: () => target.refresh(),
   refreshOutput: () => output.refresh(),
+  // after a hand edit in the Layout view (app/edit.js)
+  afterEdit: () => { arrange.refresh(); arrange.updateStats(); output.refresh(); paint(); },
   // for driving the app from DevTools / the CDP harness
   collectProject: () => collectProject(), projectText: () => projectJSON(collectProject()),
   applyProject: (text) => applyProject(text),
@@ -63,10 +66,10 @@ export function collectProject() {
     name: S.name, units: S.units,
     photos: S.photos.map((p) => ({ id: p.id, name: p.name, src: p.src, calib: p.calib, seg: p.seg, wb: p.wb })),
     items: S.items.map((t) => ({ id: t.id, photoId: t.photoId, name: t.name, qty: t.qty || 1, excluded: !!t.excluded, x0: t.x0, y0: t.y0, w: t.w, h: t.h, mask: encodeRLE(t.mask) })),
-    target: { src: S.target.src, name: S.target.name, crop: S.target.crop, adjust: S.target.adjust },
+    target: { src: S.target.src, name: S.target.name, crop: S.target.crop, adjust: S.target.adjust, fit: S.target.fit },
     canvas: S.canvas, settings: S.settings,
     layout: S.layout && S.layout.placements.length && !S.layout.running ? {
-      placements: S.layout.placements.map((p) => ({ id: p.id, copy: p.copy || 0, x: p.x, y: p.y, rotDeg: p.rotDeg })),
+      placements: S.layout.placements.map((p) => ({ id: p.id, copy: p.copy || 0, x: p.x, y: p.y, rotDeg: p.rotDeg, locked: !!p.locked })),
       rmsDE: S.layout.snap ? S.layout.snap.rmsDE : null, coverage: S.layout.snap ? S.layout.snap.coverage : null,
       stale: !!S.layout.stale,
     } : null,
@@ -76,7 +79,7 @@ export function collectProject() {
 function resetState() {
   Object.assign(S, {
     name: 'Untitled', units: 'mm', photos: [], activePhoto: null, items: [], selection: new Set(),
-    target: { src: null, name: '', rgba: null, crop: { ...CROP_DEFAULT }, adjust: { ...ADJUST_DEFAULTS } },
+    target: { src: null, name: '', rgba: null, crop: { ...CROP_DEFAULT }, adjust: { ...ADJUST_DEFAULTS }, fit: { ...FIT_DEFAULT } },
     canvas: { ...CANVAS_DEFAULTS }, settings: { ...SETTINGS_DEFAULTS }, layout: null, fileHandle: null, fileName: null,
   });
   app.itemCanvas.clear();
@@ -99,7 +102,7 @@ export async function applyProject(text, fileName = null, handle = null) {
   }
   resetState();
   Object.assign(S, { name: pr.name, units: pr.units, canvas: pr.canvas, settings: pr.settings, fileName, fileHandle: handle });
-  S.target.crop = pr.target.crop; S.target.adjust = pr.target.adjust;
+  S.target.crop = pr.target.crop; S.target.adjust = pr.target.adjust; S.target.fit = pr.target.fit;
   pr.photos.forEach((pp, i) => {
     const p = inventory.photoFromProject(pp);
     p.rgba = pixels[i].rgba;

@@ -28,11 +28,13 @@ export const legalize = {
           P.poses.forEach((pose, n) => { if (pose) list.push(n); });
           const placed = list.map((n) => ({ item: P.prep[P.inst[n].i].item, x: pose(n).ax * CELL, y: pose(n).ay * CELL, k: pose(n).k }));
           const v = verifyLayout(placed, { W: P.W, H: P.H, gapMm: P.gap, step: P.step, overhang: P.overhang });
-          const bad = new Set(v.offCanvas.map((i) => list[i]));
-          // of each clashing pair, take off the smaller item
+          const locked = (n) => P.locked.has(n);
+          const bad = new Set(v.offCanvas.map((i) => list[i]).filter((n) => !locked(n)));
+          // of each clashing pair, take off the smaller item; never a locked one
           for (const [i, j] of v.pairs) {
             const a = list[i], b = list[j];
-            if (bad.has(a) || bad.has(b)) continue;
+            if (bad.has(a) || bad.has(b) || (locked(a) && locked(b))) continue;
+            if (locked(a) || locked(b)) { bad.add(locked(a) ? b : a); continue; }
             bad.add(P.prep[P.inst[a].i].item.areaMm2 < P.prep[P.inst[b].i].item.areaMm2 ? a : b);
           }
           report = { minGap: v.minGap, clashes: v.pairs.length, offCanvas: v.offCanvas.length, moved: bad.size, lost: 0 };

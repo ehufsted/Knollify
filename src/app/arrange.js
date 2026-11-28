@@ -10,6 +10,7 @@ import { registerView, paint, setView, tip } from './views.js';
 import { drawLayout } from './draw.js';
 import { preparedTarget } from './target.js';
 import { invNumbers, itemLabel } from './inventory.js';
+import * as edit from './edit.js';
 import { PIPELINES, EFFORT, refineStages } from '../methods/index.js';
 import { SNAP_STEPS } from '../core/poses.js';
 import { toMm, fromMm } from '../core/units.js';
@@ -36,31 +37,40 @@ export const itemsSignature = () => S.items.map((t) => `${t.id}:${t.qty}:${t.exc
 export function currentSettings() {
   return {
     canvas: { ...S.canvas }, settings: { ...S.settings },
-    target: JSON.stringify([S.target.name, S.target.crop, S.target.adjust]),
+    target: JSON.stringify([S.target.name, S.target.crop, S.target.adjust, S.target.fit]),
     items: itemsSignature(),
   };
 }
 
-function start(refine) {
+/** What the solver (and the hand editor) works from: the usable items, the prepared target, the settings. Null when something is missing. */
+export function solveInput() {
   const items = S.items.filter((t) => !t.excluded);
-  if (!items.length) { app.on.setStatus('no items to arrange: add an inventory photo first', 'warn'); return; }
   const target = preparedTarget(720);
-  if (!target) { app.on.setStatus('no target: choose a target picture first', 'warn'); return; }
-  const e = EFFORT[S.settings.effort] || EFFORT.normal;
-  const stages = refine ? refineStages(e) : (PIPELINES[S.settings.pipeline] || PIPELINES.greedyAnneal).stages(e);
-  const input = {
+  if (!items.length || !target) return null;
+  return {
     items: items.map(solverItem),
     targetRGBA: { width: target.width, height: target.height, data: target.data },
     canvas: { W: S.canvas.widthMm, H: S.canvas.heightMm, bgHex: S.canvas.bgHex, viewM: S.canvas.viewM },
     constraints: { rotation: S.settings.rotation, snapDeg: S.settings.snapDeg, gapMm: S.settings.gapMm, overhangPct: S.settings.overhangPct },
     objective: { matching: S.settings.matching, blend: S.settings.blend },
   };
+}
+
+function start(refine) {
+  if (!S.items.some((t) => !t.excluded)) { app.on.setStatus('no items to arrange: add an inventory photo first', 'warn'); return; }
+  if (!S.target.rgba) { app.on.setStatus('no target: choose a target picture first', 'warn'); return; }
+  const input = solveInput();
+  const e = EFFORT[S.settings.effort] || EFFORT.normal;
+  const stages = refine ? refineStages(e) : (PIPELINES[S.settings.pipeline] || PIPELINES.greedyAnneal).stages(e);
   spawn();
   jobId++;
   running = true; paused = false;
-  const startLayout = refine && S.layout ? S.layout.placements.map((p) => ({ id: p.id, copy: p.copy, x: p.x, y: p.y, rotDeg: p.rotDeg })) : null;
+  // Refine keeps the whole layout; a fresh Arrange keeps only what was locked
+  const keep = !S.layout ? [] : refine ? S.layout.placements : S.layout.placements.filter((p) => p.locked);
+  const startLayout = keep.length ? keep.map((p) => ({ id: p.id, copy: p.copy, x: p.x, y: p.y, rotDeg: p.rotDeg, locked: !!p.locked })) : null;
   worker.postMessage({ type: 'solve', jobId, input, stages, seed: S.settings.seed >>> 0, start: startLayout });
-  S.layout = { placements: startLayout ? S.layout.placements : [], snap: null, extras: null, stale: false, running: true, made: currentSettings() };
+  edit.reset();
+  S.layout = { placements: keep, snap: null, extras: null, stale: false, running: true, made: currentSettings() };
   app.on.setStatus(refine ? 'refining…' : 'arranging…');
   refresh();
   if (!['layout', 'compare'].includes(S.view)) setView('layout');
@@ -95,6 +105,7 @@ function onMessage(ev) {
 function finish() {
   running = false; paused = false;
   if (S.layout) S.layout.running = false;
+  edit.reset();
   refresh();
   updateStats();
   paint();
@@ -103,6 +114,7 @@ function finish() {
 
 export function layoutStale() {
   if (S.layout && !S.layout.running) S.layout.stale = true;
+  edit.reset();
   refresh();
 }
 
@@ -122,6 +134,7 @@ export function refresh() {
   $('pause').textContent = paused ? 'Resume' : 'Pause';
   $('refine').disabled = running || !S.layout || !S.layout.placements.length;
   $('staleBanner').hidden = !(S.layout && S.layout.stale);
+  edit.refresh();
 }
 
 export function updateStats() {
@@ -160,14 +173,21 @@ const noLayout = () => (!S.layout ? '<h2>No layout yet</h2><p>With an inventory 
 registerView('layout', {
   empty: noLayout,
   size: () => ({ w: S.canvas.widthMm, h: S.canvas.heightMm }),
-  hint: () => (S.layout && S.layout.running ? 'Improving… Stop keeps the best so far.' : 'Hover an item to see which it is.'),
-  paint(ctx, k) {
+  hint: () => (S.layout && S.layout.running ? 'Improving… Stop keeps the best so far.'
+    : edit.active() ? 'Click to select, drag to move; R turns, L locks, Delete to tray, Ctrl+Z undoes.' : edit.whyNot()),
+  paint(ctx, k, kcss) {
     const blur = squintPx(k);
     if (blur) ctx.filter = `blur(${blur}px)`;
     drawLayout(ctx, numbered(), byId(), S.canvas.widthMm, S.canvas.heightMm, S.canvas.bgHex, k, { numbers: $('showNums').checked && !blur });
     ctx.filter = 'none';
+    if (!S.layout.running) edit.paintOverlay(ctx, k, k / kcss);   // k / kcss: device px per CSS px
   },
+  down(x, y) { if (!S.layout.running) edit.down(x, y); },
+  move(x, y) { edit.move(x, y); },
+  up() { edit.up(); },
+  key(ev) { if (!S.layout.running) edit.key(ev); },
   hover(x, y, ev) {
+    if (edit.hover(x, y, ev)) return;
     const p = placementAt(x, y);
     if (!p) { tip(ev, ''); return; }
     const it = byId().get(p.id);
@@ -258,6 +278,7 @@ export function init() {
   $('seed').addEventListener('change', () => { S.settings.seed = Math.max(0, Math.round(+$('seed').value) || 0); app.on.markDirty(); });
   $('solve').addEventListener('click', () => start(false));
   $('refine').addEventListener('click', () => start(true));
+  edit.init();
   $('stop').addEventListener('click', () => { if (running && worker) { worker.postMessage({ type: 'stop' }); app.on.setStatus('stopping…'); } });
   $('pause').addEventListener('click', () => {
     if (!running) return;
