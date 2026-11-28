@@ -25,10 +25,12 @@ picture: a printable, true-size build guide.
 - **See it:** side by side with the target, overlaid, or wiped; *Squint* blurs it
   as the eye does from the viewing distance; *Difference* shows where it misses.
 - **Build it:** a printable guide (save it as PDF from the print dialog): an
-  overview with a sheet map, an item key with every object turned as placed, build
-  steps from the centre out, a coordinate table, and 1:1 sheets tiled over
-  Letter or A4 with outlines, numbers, an alignment grid, crop marks and a 100 mm
-  test bar on every sheet. Also PNG, true-size SVG and layout JSON.
+  overview with a sheet map, the whole layout numbered on one page, an item key
+  with every object turned as placed, the inventory photos with every object
+  outlined and numbered (to find each one), build steps from the centre out, a
+  coordinate table, and 1:1 sheets tiled over Letter or A4 with outlines,
+  numbers, an alignment grid, crop marks and a 100 mm test bar on every sheet.
+  Also PNG, true-size SVG and layout JSON.
 - **Projects** are single `.knoll.json` files you keep (original photos inside,
   every manual fix kept). Unsaved work is also kept in the browser as a safety
   copy and offered back after a crash.

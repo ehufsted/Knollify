@@ -72,6 +72,19 @@ export function run() {
   const info = Object.fromEntries(items.slice(0, 9).map((it) => [it.id, { name: it.name, lenMm: it.lenMm, widMm: it.widMm, areaMm2: it.areaMm2, outline: itemOutline(it), thumb: 'data:image/png;base64,', img: { url: '', x: 0, y: 0, w: 1, h: 1 } }]));
   const html = guideHTML({ W: 220, H: 220, units: 'mm', paper: 'a4', placements: pl, items: info, unused: [], bgHex: '#ffffff' });
   const sheets = (html.match(/class="page sheetpage"/g) || []).length;
+  // the one-page layout and the numbered inventory: every placed item labelled once, unused ones dashed
+  const inv = {
+    photos: [{ name: 'p', url: 'data:image/jpeg;base64,', W: 300, H: 200 }],
+    items: items.slice(0, 12).map((it, i) => ({ id: it.id, name: it.name, photo: 0, x: 20 + 20 * i, y: 50, outline: itemOutline(it) })),
+  };
+  const h2 = guideHTML({ W: 220, H: 220, units: 'mm', paper: 'a4', placements: pl, items: info, unused: [], bgHex: '#ffffff', inventory: inv,
+    parts: { overview: false, key: false, steps: false, coords: false, sheets: false, layout: true, inventory: true } });
+  const invPage = h2.slice(h2.indexOf('invpage'));
+  const labelled = [...invPage.matchAll(/class="ilab"[^>]*>([\d,]+)</g)].map((m) => m[1]).sort((a, b) => a - b).join();
+  check('the inventory page labels each placed item with its key number, and dashes the 3 unused',
+    labelled === '1,2,3,4,5,6,7,8,9' && (invPage.match(/class="iol un"/g) || []).length === 3, `labels ${labelled}`);
+  const onePage = h2.slice(h2.indexOf('the layout on one page'), h2.indexOf('invpage'));
+  check('the one-page layout numbers every placed item once', (onePage.match(/<g class="lab">/g) || []).length === 9 && /scaled to \d+%/.test(onePage));
   check('the guide has one 1:1 sheet per page window, each with a 100 mm test bar', sheets === pageWindows(220, 220, ...Object.values(sheetRoom(PAPERS.a4))).windows.length && (html.match(/class="ruler"/g) || []).length === sheets,
     `${sheets} sheets`);
 }

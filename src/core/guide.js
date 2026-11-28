@@ -3,8 +3,11 @@
 //
 //   overview    the layout and the target, canvas size, stats, and a map of
 //               the sheets
+//   layout      the whole layout on one page, every item outlined and numbered
 //   key         every placed item by number: picture, name, size, turn, step;
 //               then the unused items
+//   inventory   each inventory photo with every item outlined and labelled with
+//               its number(s), to find the objects by (unused ones dashed)
 //   steps       the build order, centre outward, a few items per step
 //   coords      each item's centre (from the canvas's top-left) and turn, for
 //               measuring instead of using the sheets
@@ -74,13 +77,15 @@ export function outlinePath(loops) {
  *   items: {id: {name, lenMm, widMm, areaMm2, outline (loops), img: {url, x, y, w, h} (mm, local frame), thumb (url)}}
  *   unused: [{name, thumb, lenMm, widMm}]
  *   previewURL, targetURL; stats: {rmsDE, coverage, viewM}
- *   parts: {overview, key, steps, coords, sheets} booleans; fill: true = photos on the sheets
+ *   inventory: {photos: [{name, url, W, H}] (mm), items: [{id, name, photo (index), x, y (centroid, photo mm), outline}]}
+ *   parts: {overview, layout, key, inventory, steps, coords, sheets} booleans
+ *   fill: true = item photos on the sheets and the one-page layout
  */
 export function guideHTML(o) {
   const paper = PAPERS[o.paper] || PAPERS.letter;
   const u = o.units === 'in' ? 'in' : 'mm';
   const L = (mm, dp) => lenNum(mm, u, dp);
-  const parts = { overview: true, key: true, steps: true, coords: true, sheets: true, ...(o.parts || {}) };
+  const parts = { overview: true, layout: true, key: true, inventory: true, steps: true, coords: true, sheets: true, ...(o.parts || {}) };
   const order = buildOrder(o.placements, o.W, o.H);
   const { pw, ph } = sheetRoom(paper);
   const pages = pageWindows(o.W, o.H, pw, ph);
@@ -88,6 +93,22 @@ export function guideHTML(o) {
   const page = (caption, body, cls = '') => out.push(`<section class="page ${cls}"><div class="cap">${escapeXml(caption)}</div><div class="body">${body}</div></section>`);
   const title = o.title || 'Knollify build guide';
   const steps = order.length ? order[order.length - 1].step : 0;
+  const fullH = paper.h - 2 * MARGIN - CAPTION - 9;   // room for a one-page diagram under a heading line
+
+  // each item's picture once, shared by every diagram through <use>
+  if (o.fill && (parts.sheets || parts.layout)) {
+    out.push(`<svg width="0" height="0" style="position:absolute"><defs>${Object.entries(o.items).map(([id, it]) =>
+      `<image id="im-${escapeXml(id)}" href="${it.img.url}" x="${f2(it.img.x)}" y="${f2(it.img.y)}" width="${f2(it.img.w)}" height="${f2(it.img.h)}" preserveAspectRatio="none"/>`).join('')}</defs></svg>`);
+  }
+
+  /** Placed items' outlines (and pictures), then their numbered labels, in canvas mm; fs(item) = label size. */
+  const placedSVG = (list, fs) => list.map((p) => {
+    const it = o.items[p.id];
+    return `<g transform="translate(${f2(p.x)} ${f2(p.y)}) rotate(${f2(p.rotDeg)})">${o.fill ? `<use href="#im-${escapeXml(p.id)}"/>` : ''}<path d="${outlinePath(it.outline)}" class="ol"/></g>`;
+  }).join('') + list.map((p) => {
+    const f = fs(o.items[p.id]);
+    return `<g class="lab"><circle cx="${f2(p.x)}" cy="${f2(p.y)}" r="${f2(f * 0.75)}"/><text x="${f2(p.x)}" y="${f2(p.y)}" font-size="${f2(f)}">${p.num}</text></g>`;
+  }).join('');
 
   if (parts.overview) {
     const map = pages.windows.map((w) => `<rect x="${f2(w.x0)}" y="${f2(w.y0)}" width="${f2(w.x1 - w.x0)}" height="${f2(w.y1 - w.y0)}" fill="none" stroke="#c33" stroke-width="${f2(o.W / 300)}"/>` +
@@ -111,6 +132,15 @@ export function guideHTML(o) {
     ].join(''));
   }
 
+  if (parts.layout && order.length) {
+    const k = Math.min(pw / o.W, fullH / o.H);          // printed mm per canvas mm
+    const fs = (it) => Math.max(2.4 / k, Math.min(3.6 / k, it.widMm * 0.5));
+    page(`${title} — the layout on one page`,
+      `<h2>The layout, numbered (${k < 1 ? `scaled to ${Math.round(k * 100)}%` : 'actual size'})</h2>` +
+      `<svg class="whole" width="${f2(o.W * k)}mm" height="${f2(o.H * k)}mm" viewBox="0 0 ${f2(o.W)} ${f2(o.H)}" style="--k:${f2(k)}">` +
+      `<rect width="${f2(o.W)}" height="${f2(o.H)}" class="canvas" fill="${o.fill ? o.bgHex : 'none'}"/>${placedSVG(order, fs)}</svg>`);
+  }
+
   if (parts.key) {
     const rows = order.map((p) => {
       const it = o.items[p.id];
@@ -125,6 +155,26 @@ export function guideHTML(o) {
         `<table class="key"><thead><tr><th>#</th><th>As placed</th><th>Item</th><th>Size (${u})</th><th>Turn</th><th>Step</th></tr></thead><tbody>${rows.slice(i, i + per).join('')}</tbody></table>` +
         (i + per >= rows.length && unused ? `<h2>Not used (${o.unused.length})</h2><div class="unused">${unused}</div>` : ''));
     }
+  }
+
+  if (parts.inventory && o.inventory && o.inventory.photos.length) {
+    const nums = new Map();
+    for (const p of order) { if (!nums.has(p.id)) nums.set(p.id, []); nums.get(p.id).push(p.num); }
+    o.inventory.photos.forEach((ph, pi) => {
+      const its = o.inventory.items.filter((t) => t.photo === pi);
+      if (!its.length) return;
+      const k = Math.min(pw / ph.W, fullH / ph.H);
+      const f = Math.max(2.6 / k, 1);
+      const shapes = its.map((t) => `<path transform="translate(${f2(t.x)} ${f2(t.y)})" d="${outlinePath(t.outline)}" class="${nums.has(t.id) ? 'iol' : 'iol un'}" style="stroke-width:${f2(0.45 / k)}"/>`).join('');
+      const labels = its.filter((t) => nums.has(t.id)).map((t) =>
+        `<text x="${f2(t.x)}" y="${f2(t.y)}" font-size="${f2(f)}" class="ilab" style="stroke-width:${f2(0.9 / k)}">${nums.get(t.id).join(',')}</text>`).join('');
+      const unused = its.filter((t) => !nums.has(t.id)).length;
+      page(`${title} — inventory${o.inventory.photos.length > 1 ? ` ${pi + 1} of ${o.inventory.photos.length}` : ''}: ${ph.name}`,
+        `<h2>Where each item is: ${escapeXml(ph.name)}</h2>` +
+        `<svg class="whole" width="${f2(ph.W * k)}mm" height="${f2(ph.H * k)}mm" viewBox="0 0 ${f2(ph.W)} ${f2(ph.H)}">` +
+        `<image href="${ph.url}" width="${f2(ph.W)}" height="${f2(ph.H)}" preserveAspectRatio="none"/>${shapes}${labels}</svg>` +
+        `<p class="small">Numbers are the item key's${unused ? `; dashed outlines (${unused}) are not used in this layout` : ''}.</p>`, 'invpage');
+    });
   }
 
   if (parts.steps && order.length) {
@@ -147,10 +197,6 @@ export function guideHTML(o) {
   }
 
   if (parts.sheets) {
-    // each item's picture once, shared by every sheet through <use>
-    const defs = o.fill ? `<svg width="0" height="0" style="position:absolute"><defs>${Object.entries(o.items).map(([id, it]) =>
-      `<image id="im-${escapeXml(id)}" href="${it.img.url}" x="${f2(it.img.x)}" y="${f2(it.img.y)}" width="${f2(it.img.w)}" height="${f2(it.img.h)}" preserveAspectRatio="none"/>`).join('')}</defs></svg>` : '';
-    out.push(defs);
     for (const w of pages.windows) {
       const vw = w.x1 - w.x0, vh = w.y1 - w.y0;
       const grid = [];
@@ -160,21 +206,12 @@ export function guideHTML(o) {
         const r = Math.hypot(o.items[p.id].lenMm, o.items[p.id].widMm) / 2 + 2;
         return p.x + r > w.x0 && p.x - r < w.x1 && p.y + r > w.y0 && p.y - r < w.y1;
       });
-      const shapes = its.map((p) => {
-        const it = o.items[p.id];
-        const tr = `translate(${f2(p.x)} ${f2(p.y)}) rotate(${f2(p.rotDeg)})`;
-        return `<g transform="${tr}">${o.fill ? `<use href="#im-${escapeXml(p.id)}"/>` : ''}<path d="${outlinePath(it.outline)}" class="ol"/></g>`;
-      }).join('');
-      const labels = its.map((p) => {
-        const it = o.items[p.id];
-        const fs = Math.max(2.6, Math.min(7, it.widMm * 0.45));
-        return `<g class="lab"><circle cx="${f2(p.x)}" cy="${f2(p.y)}" r="${f2(fs * 0.75)}"/><text x="${f2(p.x)}" y="${f2(p.y)}" font-size="${f2(fs)}">${p.num}</text></g>`;
-      }).join('');
+      const shapes = placedSVG(its, (it) => Math.max(2.6, Math.min(7, it.widMm * 0.45)));
       const crop = [[w.x0, w.y0, 1, 1], [w.x1, w.y0, -1, 1], [w.x0, w.y1, 1, -1], [w.x1, w.y1, -1, -1]]
         .map(([x, y, sx, sy]) => `<path d="M${f2(x + sx * 6)} ${f2(y)}L${f2(x)} ${f2(y)}L${f2(x)} ${f2(y + sy * 6)}" class="crop"/>`).join('');
       page(`${title} — sheet ${sheetName(w.r, w.c)} of ${pages.cols}×${pages.rows} · x ${L(w.x0, 0)}–${L(w.x1, 0)}, y ${L(w.y0, 0)}–${L(w.y1, 0)} ${u}`,
         `<svg class="sheet" width="${f2(vw)}mm" height="${f2(vh)}mm" viewBox="${f2(w.x0)} ${f2(w.y0)} ${f2(vw)} ${f2(vh)}">` +
-        `<rect x="0" y="0" width="${f2(o.W)}" height="${f2(o.H)}" class="canvas"/><g class="grid">${grid.join('')}</g>${shapes}${labels}${crop}</svg>` +
+        `<rect x="0" y="0" width="${f2(o.W)}" height="${f2(o.H)}" class="canvas"/><g class="grid">${grid.join('')}</g>${shapes}${crop}</svg>` +
         `<div class="foot">${rulerSVG(100)}<span>Sheet ${sheetName(w.r, w.c)}: this bar must measure 100 mm.</span></div>`, 'sheetpage');
     }
   }
@@ -198,7 +235,15 @@ export function guideHTML(o) {
   .unused { display: flex; flex-wrap: wrap; gap: 2mm 5mm; } .un { font-size: 8pt; display: inline-flex; align-items: center; gap: 1mm; }
   .un img { max-width: 7mm; max-height: 7mm; }
   ol.steps li { margin: 1mm 0; }
-  .sheet { display: block; }
+  .sheet, svg.whole { display: block; }
+  svg.whole { margin: 0 auto; overflow: visible; }
+  svg.whole .canvas { stroke: #000; stroke-width: calc(0.4px / var(--k, 1)); }
+  svg.whole .ol { fill: none; stroke: #000; stroke-width: calc(0.25px / var(--k, 1)); }
+  svg.whole .lab circle { fill: #fff; fill-opacity: 0.85; stroke: #000; stroke-width: calc(0.2px / var(--k, 1)); }
+  svg.whole .lab text { text-anchor: middle; dominant-baseline: central; font-weight: 700; }
+  .iol { fill: none; stroke: #ffd400; } .iol.un { stroke: #fff; stroke-dasharray: 2 1.5; opacity: 0.8; }
+  .ilab { text-anchor: middle; dominant-baseline: central; font-weight: 800; fill: #000; stroke: #fff; paint-order: stroke; stroke-linejoin: round; }
+  p.small { font-size: 8pt; color: #555; margin: 2mm 0 0; }
   .sheet .canvas { fill: none; stroke: #000; stroke-width: 0.4; }
   .sheet .grid line { stroke: #9ab; stroke-width: 0.15; } .sheet .grid text { font-size: 2.2px; fill: #789; }
   .sheet .ol { fill: none; stroke: #000; stroke-width: 0.3; }

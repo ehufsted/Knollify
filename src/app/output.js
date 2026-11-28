@@ -1,7 +1,7 @@
 // Step 4: the build guide (core/guide.js) and the exports: PNG, SVG at true
 // size, and the layout as JSON.
 
-import { app, $, download, escapeHtml } from './state.js';
+import { app, $, download, escapeHtml, canvasFromRGBA } from './state.js';
 import { itemCanvas, layoutCanvas } from './draw.js';
 import { preparedTarget } from './target.js';
 import { guideHTML, PAPERS, pageWindows, sheetRoom, outlinePath } from '../core/guide.js';
@@ -67,6 +67,15 @@ function printGuide() {
     if (!thumbs.has(t.id)) thumbs.set(t.id, scaledURL(itemCanvas(t), 80));
     return { name: t.name, thumb: thumbs.get(t.id), lenMm: t.lenMm, widMm: t.widMm };
   });
+  // the inventory photos, for the numbered "where is it" pages
+  const shown = S.photos.filter((p) => p.rect && S.items.some((t) => t.photoId === p.id && !t.excluded));
+  const inventory = !$('gInventory').checked ? null : {
+    photos: shown.map((p) => ({ name: p.name, url: scaledURL(p.rectCanvas || (p.rectCanvas = canvasFromRGBA(p.rect)), 1800, 'image/jpeg'), W: p.rect.width / p.pxPerMm, H: p.rect.height / p.pxPerMm })),
+    items: S.items.filter((t) => !t.excluded && shown.some((p) => p.id === t.photoId)).map((t) => ({
+      id: t.id, name: t.name, photo: shown.findIndex((p) => p.id === t.photoId),
+      x: (t.x0 + t.cx) / t.pxPerMm, y: (t.y0 + t.cy) / t.pxPerMm, outline: outlineOf(t),
+    })),
+  };
   const prev = layoutCanvas(S.layout.placements, items, S.canvas.widthMm, S.canvas.heightMm, S.canvas.bgHex, 1400);
   const tgt = preparedTarget(720);
   const html = guideHTML({
@@ -74,8 +83,11 @@ function printGuide() {
     placements: S.layout.placements, items: info, unused,
     previewURL: prev.toDataURL('image/jpeg', 0.9), targetURL: tgt ? tgt.canvas.toDataURL('image/jpeg', 0.9) : '',
     stats: { coverage: S.layout.snap ? S.layout.snap.coverage : 0, viewM: S.canvas.viewM },
-    parts: { overview: $('gOverview').checked, key: $('gKey').checked, steps: $('gSteps').checked, coords: $('gCoords').checked, sheets: $('gSheets').checked },
-    fill,
+    parts: {
+      overview: $('gOverview').checked, layout: $('gLayout').checked, key: $('gKey').checked, inventory: !!inventory,
+      steps: $('gSteps').checked, coords: $('gCoords').checked, sheets: $('gSheets').checked,
+    },
+    inventory, fill,
   });
   const w = window.open('', '_blank');
   if (!w) { app.on.setStatus('the browser blocked the new window: allow pop-ups for this page', 'bad'); return; }
