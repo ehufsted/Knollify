@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knollify</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #404040; --panel: #303030; --line: #ababff; --text: #e6e7ea;
+    --dim: #ffffff; --accent: #ababff; --warn: #e39820; --bad: #e06c75; --sel: #ffd84a;
+    --pad: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    padding: 8px 14px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 12px; flex: 0 0 auto;
+  }
+  header h1 { font-size: 14px; margin: 0; font-weight: 600; letter-spacing: .01em; }
+  header .sub { color: var(--dim); font-size: 12px; }
+  header .hspacer { flex: 1 1 auto; }
+  #projName { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+  #dirtyDot { color: var(--warn); }
+  main { flex: 1 1 auto; display: flex; min-height: 0; }
+
+  aside {
+    width: 380px; flex: 0 0 380px; border-right: 1px solid var(--line);
+    overflow-y: auto; padding: var(--pad); background: var(--panel);
+  }
+  details {
+    border: 1px solid var(--line); border-radius: 6px;
+    margin: 0 0 12px; overflow: hidden;
+  }
+  details > summary {
+    color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
+    padding: 8px 10px;
+  }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary:hover { background: #ffffff10; }
+  details > summary::after { content: '▸'; margin-left: auto; transition: transform .15s; }
+  details[open] > summary::after { transform: rotate(90deg); }
+  details > .body { padding: 0 10px 10px; }
+  h3 { font-size: 11px; color: var(--dim); font-weight: 600; margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .05em; opacity: .8; }
+
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .row label { flex: 0 0 110px; color: var(--dim); }
+  .row input[type=range] { flex: 1 1 auto; min-width: 0; }
+  .row .val { flex: 0 0 62px; text-align: right; font-variant-numeric: tabular-nums; }
+  .row .unit { color: var(--dim); font-size: 12px; }
+  .row[hidden], .group[hidden], [hidden] { display: none !important; }
+  input[type=number], input[type=text], select {
+    background: #12131a; color: var(--text); border: 1px solid var(--line);
+    border-radius: 4px; padding: 3px 6px; font: inherit; width: 100%;
+  }
+  input[type=number] { width: 80px; }
+  #calW, #calH, #canW, #canH { width: 72px; flex: 0 0 72px; }
+  input[type=color] {
+    width: 44px; height: 26px; padding: 0 2px; border: 1px solid var(--line);
+    border-radius: 4px; background: #12131a; cursor: pointer;
+  }
+  button {
+    background: #262933; color: var(--text); border: 1px solid var(--line);
+    border-radius: 5px; padding: 6px 10px; font: inherit; cursor: pointer;
+  }
+  button:hover { background: #30343f; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--accent); color: #10131a; border-color: var(--accent); font-weight: 600; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.mini { padding: 2px 7px; font-size: 12px; }
+  button[aria-pressed=true] { background: var(--accent); color: #10131a; }
+  .buttons { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  :focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+
+  .drop {
+    border: 1px dashed var(--line); border-radius: 6px; padding: 12px;
+    text-align: center; color: var(--dim); cursor: pointer;
+  }
+  .drop.over { border-color: var(--accent); color: var(--accent); }
+  .samples { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .samples button { flex: 1 1 0; padding: 4px; font-size: 12px; white-space: nowrap; }
+
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 4px 10px; }
+  .seg button[aria-pressed=true] { background: var(--accent); color: #10131a; font-weight: 600; }
+  label.check { color: var(--dim); display: flex; align-items: center; gap: 5px; cursor: pointer; margin: 6px 0; }
+
+  .photos { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+  .photo {
+    display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid #ffffff22;
+    border-radius: 5px; cursor: pointer;
+  }
+  .photo.on { border-color: var(--accent); background: #ababff18; }
+  .photo .pname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .photo .pinfo { color: var(--dim); font-size: 11px; opacity: .8; white-space: nowrap; }
+  .photo img { width: 36px; height: 26px; object-fit: cover; border-radius: 3px; }
+  .card { border: 1px solid #ffffff22; border-radius: 6px; padding: 6px 8px; margin: 8px 0; }
+
+  section.preview { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .viewbar {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 6px 10px; border-bottom: 1px solid var(--line); flex: 0 0 auto;
+  }
+  .viewbar .spacer { flex: 1 1 auto; }
+  .viewbar select { width: auto; }
+  .viewbar .ctl { display: flex; gap: 8px; align-items: center; color: var(--dim); }
+  .viewbar .ctl input[type=range] { width: 110px; }
+  .stage {
+    flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px; display: grid; position: relative;
+    background: repeating-conic-gradient(#191b21 0% 25%, #1d1f26 0% 50%) 50% / 16px 16px;
+  }
+  .canvaswrap { margin: auto; line-height: 0; position: relative; }
+  .canvaswrap canvas { display: block; box-shadow: 0 2px 18px #0008; }
+  #view { cursor: default; }
+  #view.pick { cursor: crosshair; }
+  .empty { margin: auto; color: var(--dim); text-align: center; max-width: 520px; line-height: 1.6; }
+  .empty h2 { font-size: 16px; }
+  .empty ol { text-align: left; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; align-content: start; width: 100%; }
+  .icard { background: #2a2a2e; border: 2px solid transparent; border-radius: 6px; padding: 6px; cursor: pointer; font-size: 11px; line-height: 1.3; }
+  .icard.sel { border-color: var(--sel); }
+  .icard.flag { box-shadow: inset 0 0 0 1px var(--warn); }
+  .icard.off { opacity: .45; }
+  .icard .pic { height: 84px; display: flex; align-items: center; justify-content: center; margin-bottom: 4px;
+    background: repeating-conic-gradient(#3a3a40 0% 25%, #333338 0% 50%) 50% / 10px 10px; border-radius: 4px; }
+  .icard .pic canvas { max-width: 100%; max-height: 84px; }
+  .icard b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icard .fl { color: var(--warn); }
+  .chip { display: inline-block; padding: 0 5px; border-radius: 8px; background: #ffffff1a; margin-right: 3px; }
+
+  .progress { height: 6px; background: #ffffff18; border-radius: 3px; overflow: hidden; margin: 6px 0 2px; }
+  .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+  .banner { background: #e3982022; border: 1px solid var(--warn); color: var(--text); padding: 5px 8px; border-radius: 5px; margin: 6px 0; font-size: 12px; }
+
+  footer {
+    flex: 0 0 auto; border-top: 1px solid var(--line); padding: 6px 12px;
+    display: flex; gap: 18px; align-items: center; color: var(--dim);
+    font-variant-numeric: tabular-nums; font-size: 12px; flex-wrap: wrap;
+  }
+  footer b { color: var(--text); font-weight: 600; }
+  #status { margin-left: auto; }
+  .warn { color: var(--warn); } .bad { color: var(--bad); }
+  footer b.warn { color: var(--warn); } footer b.bad { color: var(--bad); }
+  .note { color: var(--dim); font-size: 11px; margin: 6px 0 0; opacity: .85; }
+  .tip { position: fixed; pointer-events: none; background: #000d; color: #fff; padding: 3px 7px; border-radius: 4px; font-size: 12px; z-index: 20; }
+
+  dialog {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 14px; max-width: min(720px, 96vw);
+  }
+  dialog::backdrop { background: #000a; }
+  dialog h2 { font-size: 14px; margin: 0 0 8px; }
+
+  @media (max-width: 760px) {
+    html, body { height: auto; }
+    body { overflow: auto; }
+    main { flex-direction: column; }
+    aside { order: 1; width: auto; flex: 0 0 auto; border-right: 0; border-top: 1px solid var(--line); overflow-y: visible; }
+    .stage { height: 62vh; min-height: 260px; }
+    .viewbar .spacer { display: none; }
+    .row label { flex: 0 0 92px; }
+    header { position: sticky; top: 0; z-index: 2; background: var(--bg); flex-wrap: wrap; }
+    header .sub, #projName { display: none; }
+    footer { gap: 6px 14px; }
+    #status { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Knollify</h1>
+  <span class="sub">your objects &rarr; a picture</span>
+  <span id="projName"></span><span id="dirtyDot" title="unsaved changes" hidden>●</span>
+  <span class="hspacer"></span>
+  <button class="mini" id="newProject" title="start an empty project">New</button>
+  <button class="mini" id="openProject" title="open a saved project (.knoll.json)">Open…</button>
+  <button class="mini" id="saveProject" title="save the project (photos, items and fixes, target, settings, layout)">Save</button>
+  <button class="mini" id="saveAs" title="save under a new name">Save as…</button>
+  <input type="file" id="projectFile" accept=".json,.knoll.json,application/json" hidden>
+</header>
+
+<main>
+  <aside>
+    <!-- ======================================================= inventory -->
+    <details open id="secInventory">
+      <summary>1 · Inventory</summary>
+      <div class="body">
+        <div class="drop" id="photoDrop" tabindex="0">Drop inventory photos, or click to choose</div>
+        <input type="file" id="photoFile" accept="image/*" multiple hidden>
+        <div class="samples" id="invSamples"></div>
+        <p class="note">Photograph from straight above, objects not touching, on a plain matte background that contrasts with them, in soft even light. Include a scale: corner markers, a background of known size, or use a flatbed scan.</p>
+        <div class="photos" id="photoList"></div>
+
+        <div class="group" id="photoPanel" hidden>
+          <h3>Scale &amp; perspective</h3>
+          <div class="row">
+            <div class="seg" id="calibSeg">
+              <button data-m="markers" aria-pressed="false" title="four printed corner markers, found automatically">Markers</button>
+              <button data-m="corners" aria-pressed="false" title="drag four handles to the corners of a background of known size">Corners</button>
+              <button data-m="scale" aria-pressed="true" title="a flatbed scan's DPI, or the photo's width in mm (no perspective correction)">Scale only</button>
+            </div>
+          </div>
+          <div class="group" id="calibRect">
+            <div class="row"><label id="rectLabel">Marker spacing</label>
+              <input type="number" id="calW" class="len" min="1" step="any"> <span class="unit">×</span>
+              <input type="number" id="calH" class="len" min="1" step="any"> <span class="unit u"></span></div>
+            <p class="note" id="rectNote"></p>
+            <div class="buttons" id="markerButtons"><button class="mini" id="printMarkers">Print corner markers…</button></div>
+            <div class="buttons" id="cornerButtons"><button class="mini" id="resetCorners">Reset corners</button></div>
+          </div>
+          <div class="group" id="calibScale">
+            <div class="row"><label for="scaleKind">From</label>
+              <select id="scaleKind"><option value="dpi">Scanner DPI</option><option value="width">Photo width</option></select></div>
+            <div class="row" id="dpiRow"><label for="dpi">DPI</label><input type="number" id="dpi" min="10" step="1"><span class="unit" id="dpiNote"></span></div>
+            <div class="row" id="pwRow"><label for="photoW">Photo width</label><input type="number" id="photoW" class="len" min="1" step="any"><span class="unit u"></span></div>
+          </div>
+
+          <h3>Detection</h3>
+          <div class="row"><label>Background</label>
+            <label class="check" style="margin:0"><input type="checkbox" id="bgAuto" checked> auto</label>
+            <input type="color" id="bgColor" value="#c9c6c0">
+            <button class="mini" id="bgPick" aria-pressed="false" title="click the background in the Photo view">Pick</button></div>
+          <div class="row" title="how different from the background a pixel must be to count as an object (ΔE)">
+            <label for="segTol">Tolerance</label><input type="range" id="segTol" min="3" max="40" step="1" value="12"><span class="val" id="segTolVal"></span></div>
+          <div class="row" title="how much darker than the background a shadow may be and still count as background">
+            <label for="segShadow">Shadow</label><input type="range" id="segShadow" min="0" max="0.5" step="0.01" value="0.15"><span class="val" id="segShadowVal"></span></div>
+          <div class="row" title="specks and threads thinner than this are removed">
+            <label for="segClean">Clean-up</label><input type="range" id="segClean" min="0" max="3" step="0.25" value="0.5"><span class="val" id="segCleanVal"></span></div>
+          <div class="row"><label for="segMin">Smallest item</label><input type="number" id="segMin" min="0" step="1" value="20"><span class="unit">mm²</span></div>
+          <div class="row"><label for="wbMode">White balance</label>
+            <select id="wbMode"><option value="off">Off</option><option value="neutral">Background is grey/white</option><option value="color">Background is this color</option></select>
+            <input type="color" id="wbColor" value="#808080" hidden></div>
+          <div class="buttons"><button class="primary" id="detect">Detect items</button></div>
+          <p class="note" id="photoNote"></p>
+        </div>
+
+        <h3>Items</h3>
+        <p class="note" id="invSummary">No items yet.</p>
+        <div class="card" id="selPanel" hidden>
+          <div id="selTitle"></div>
+          <div class="row" id="nameRow"><label for="itemName">Name</label><input type="text" id="itemName"></div>
+          <div class="row" id="qtyRow" title="how many of this object you have: one photo can stand for several identical ones">
+            <label for="itemQty">Quantity</label><input type="number" id="itemQty" min="1" max="99" step="1"></div>
+          <div class="buttons">
+            <button class="mini" id="itemExclude">Exclude</button>
+            <button class="mini" id="itemMerge" title="join the selected regions into one item">Merge</button>
+            <button class="mini" id="itemSplit" aria-pressed="false" title="then drag a line across the item in the Photo view">Split…</button>
+            <button class="mini" id="itemDelete">Delete</button>
+          </div>
+          <p class="note">Click items in the Photo or Items view; Shift-click to select several.</p>
+        </div>
+      </div>
+    </details>
+
+    <!-- ======================================================= target -->
+    <details open id="secTarget">
+      <summary>2 · Canvas &amp; target</summary>
+      <div class="body">
+        <div class="drop" id="targetDrop" tabindex="0">Drop the target picture, or click to choose</div>
+        <input type="file" id="targetFile" accept="image/*" hidden>
+        <div class="samples" id="targetSamples"></div>
+
+        <h3>Canvas</h3>
+        <div class="row"><label>Units</label>
+          <div class="seg" id="unitSeg"><button data-units="mm" aria-pressed="true">mm</button><button data-units="in" aria-pressed="false">inches</button></div></div>
+        <div class="row"><label for="canW">Size</label>
+          <input type="number" id="canW" class="len" min="1" step="any"> <span class="unit">×</span>
+          <input type="number" id="canH" class="len" min="1" step="any"> <span class="unit u"></span></div>
+        <p class="note" id="fitNote"></p>
+        <div class="buttons" id="fitButtons" hidden><button class="mini" id="useSuggested"></button></div>
+        <div class="row"><label for="canColor">Canvas color</label><input type="color" id="canColor" value="#efece4">
+          <button class="mini" id="suggestColor" title="the canvas color that lets these items come closest to the target">Suggest</button></div>
+        <p class="note" id="colorNote">Bare canvas shows between the items, so its color is part of the picture.</p>
+        <div class="row" title="how far away the finished piece is meant to be seen from; sets how much the eye blends it">
+          <label for="viewM">Seen from</label><input type="range" id="viewM" min="0.5" max="8" step="0.25" value="2"><span class="val" id="viewMVal"></span></div>
+
+        <h3>Target</h3>
+        <div class="row"><label>Match</label>
+          <div class="seg" id="matchSeg">
+            <button data-m="tone" aria-pressed="false" title="light and dark only: best when the items' colors are unlike the target's">Tone</button>
+            <button data-m="color" aria-pressed="true" title="full color difference">Color</button>
+            <button data-m="blend" aria-pressed="false" title="tone plus some color">Blend</button>
+          </div></div>
+        <div class="row" id="blendRow" hidden><label for="blend">Color weight</label><input type="range" id="blend" min="0" max="1" step="0.05" value="0.5"><span class="val" id="blendVal"></span></div>
+        <div class="row"><label for="adjB">Brightness</label><input type="range" id="adjB" min="0.3" max="2.5" step="0.05" value="1"><span class="val" id="adjBVal"></span></div>
+        <div class="row"><label for="adjC">Contrast</label><input type="range" id="adjC" min="0" max="2.5" step="0.05" value="1"><span class="val" id="adjCVal"></span></div>
+        <div class="row"><label for="adjS">Saturation</label><input type="range" id="adjS" min="0" max="2.5" step="0.05" value="1"><span class="val" id="adjSVal"></span></div>
+        <div class="row"><label for="adjBlur">Simplify (blur)</label><input type="range" id="adjBlur" min="0" max="40" step="1" value="0"><span class="val" id="adjBlurVal"></span></div>
+        <div class="buttons"><button class="mini" id="resetCrop">Reset crop</button><button class="mini" id="resetAdjust">Reset adjustments</button></div>
+        <p class="note">In the Target view, drag to move the crop and scroll to zoom it.</p>
+      </div>
+    </details>
+
+    <!-- ======================================================= solve -->
+    <details open id="secSolve">
+      <summary>3 · Arrange</summary>
+      <div class="body">
+        <div class="row"><label for="rotation">Turning</label>
+          <select id="rotation"><option value="knolled">Knolled (long side along x or y)</option><option value="snap">Snap to steps</option><option value="free">Free (any angle)</option></select></div>
+        <div class="row" id="snapRow" hidden><label for="snapDeg">Step</label><select id="snapDeg"></select><span class="unit">degrees</span></div>
+        <div class="row" title="the least clearance between items, so the build tolerates placement error">
+          <label for="gapMm">Min gap</label><input type="number" id="gapMm" class="len" min="0" step="any"><span class="unit u"></span></div>
+        <div class="row" title="the most of an item's area allowed past the canvas edge; 0 = keep everything on the canvas">
+          <label for="overhang">Overhang</label><input type="number" id="overhang" min="0" max="90" step="5"><span class="unit">% of an item</span></div>
+        <div class="row"><label for="pipeline">Method</label><select id="pipeline"></select></div>
+        <p class="note" id="pipelineBlurb"></p>
+        <div class="row"><label for="effort">Effort</label><select id="effort"></select>
+          <label for="seed" style="flex:0 0 auto">Seed</label><input type="number" id="seed" min="0" step="1" style="width:70px"></div>
+        <div class="buttons">
+          <button class="primary" id="solve">Arrange</button>
+          <button id="stop" disabled title="stop and keep the best layout so far">Stop</button>
+          <button id="pause" disabled>Pause</button>
+          <button id="refine" disabled title="keep this layout and improve it (and fill gaps with unused items)">Refine</button>
+        </div>
+        <div class="progress"><div id="progBar"></div></div>
+        <p class="note" id="solveNote"></p>
+        <div class="banner" id="staleBanner" hidden>The inventory, target or settings changed since this layout was made. Arrange again, or Refine it.</div>
+      </div>
+    </details>
+
+    <!-- ======================================================= output -->
+    <details open id="secOutput">
+      <summary>4 · Build guide &amp; export</summary>
+      <div class="body">
+        <div class="row"><label for="paper">Paper</label><select id="paper"><option value="letter">Letter</option><option value="a4">A4</option></select></div>
+        <label class="check"><input type="checkbox" id="gOverview" checked> Overview and sheet map</label>
+        <label class="check"><input type="checkbox" id="gKey" checked> Item key (and unused items)</label>
+        <label class="check"><input type="checkbox" id="gSteps" checked> Build steps</label>
+        <label class="check"><input type="checkbox" id="gCoords" checked> Coordinate table</label>
+        <label class="check"><input type="checkbox" id="gSheets" checked> 1:1 placement sheets</label>
+        <label class="check"><input type="checkbox" id="gFill"> Photos on the sheets (outlines only saves ink)</label>
+        <p class="note" id="guideNote"></p>
+        <div class="buttons">
+          <button class="primary" id="printGuide" disabled>Print / PDF…</button>
+          <button id="exportPNG" disabled>PNG</button>
+          <button id="exportSVG" disabled title="the layout with item pictures and outlines, at true size in mm">SVG</button>
+          <button id="exportJSON" disabled title="placements only: item ids, positions and turns">Layout JSON</button>
+        </div>
+        <label class="check"><input type="checkbox" id="pngSide"> PNG beside the target</label>
+      </div>
+    </details>
+  </aside>
+
+  <section class="preview">
+    <div class="viewbar">
+      <div class="seg" id="viewSeg">
+        <button data-view="photo" aria-pressed="true">Photo</button>
+        <button data-view="items" aria-pressed="false">Items</button>
+        <button data-view="target" aria-pressed="false">Target</button>
+        <button data-view="layout" aria-pressed="false">Layout</button>
+        <button data-view="compare" aria-pressed="false">Compare</button>
+        <button data-view="heat" aria-pressed="false" title="where the layout differs most from the target, as seen from the viewing distance">Difference</button>
+      </div>
+      <span class="ctl" id="photoCtl"><label class="check"><input type="checkbox" id="showOriginal"> Original photo</label></span>
+      <span class="ctl" id="layoutCtl">
+        <label class="check" title="blur as the eye does from the viewing distance"><input type="checkbox" id="squint"> Squint</label>
+        <label class="check"><input type="checkbox" id="showNums"> Numbers</label>
+      </span>
+      <span class="ctl" id="compareCtl">
+        <select id="cmpMode"><option value="side">Side by side</option><option value="overlay">Overlay</option><option value="wipe">Wipe</option></select>
+        <input type="range" id="cmpAmt" min="0" max="1" step="0.01" value="0.5">
+      </span>
+      <div class="spacer"></div>
+      <span id="hint" class="note" style="margin:0"></span>
+    </div>
+    <div class="stage" id="stage">
+      <div class="canvaswrap" id="wrap"><canvas id="view" tabindex="0"></canvas></div>
+      <div class="grid" id="itemGrid" hidden></div>
+      <div class="empty" id="emptyMsg" hidden></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>items <b id="statItems">—</b></span>
+  <span title="placed items' area over the canvas's">coverage <b id="statCover">—</b></span>
+  <span title="root-mean-square color difference (OKLab ΔE × 100) between the layout and the target, both blurred as seen from the viewing distance">ΔE <b id="statDE">—</b></span>
+  <span>placed <b id="statPlaced">—</b></span>
+  <span id="status">idle</span>
+</footer>
+
+<div class="tip" id="tip" hidden></div>
+
+<dialog id="restoreDlg">
+  <h2>Recover unsaved work?</h2>
+  <p id="restoreText"></p>
+  <p class="note">This is a safety copy kept in this browser. The file you save is the real copy.</p>
+  <div class="buttons"><button class="primary" id="restoreYes">Recover it</button><button id="restoreNo">Discard</button></div>
+</dialog>
+
+<script>
+  // A CLASSIC script, deliberately: it still runs when the module graph does
+  // not. Opened from the filesystem the app's imports are CORS-blocked before
+  // any of its code executes, so the UI renders but nothing ever responds.
+  if (location.protocol === 'file:') {
+    var b = document.createElement('div');
+    b.style.cssText = 'position:fixed;inset:0;z-index:99;background:#fff;color:#222;' +
+      'font:14px/1.6 system-ui,sans-serif;padding:40px;max-width:640px;margin:auto;height:max-content';
+    b.innerHTML =
+      '<h2>This page has to be served over HTTP</h2>' +
+      '<p>Browsers block ES module imports from <code>file://</code>, so the app cannot ' +
+      'load its code. No install needed — run the bundled server from this folder:</p>' +
+      '<pre style="background:#f4f4f4;padding:10px">powershell -ExecutionPolicy Bypass -File serve.ps1</pre>' +
+      '<p>then open <a href="http://localhost:8080/">http://localhost:8080/</a>. ' +
+      'Any other static server works too.</p>';
+    document.body.appendChild(b);
+  }
+</script>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
